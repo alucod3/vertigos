@@ -1,10 +1,9 @@
-// PowerShell bridge to the Windows media controls, kept as a string so it works from inside the packaged app (asar).
-export const MEDIA_SESSION_PS = String.raw`# Bridge to the Windows media controls (SMTC): Spotify, browsers, VertigOS itself. Reads one command per line on
+# Bridge to the Windows media controls (SMTC): Spotify, browsers, VertigOS itself. Reads one command per line on
 # stdin ("<state|toggle|next|prev|pause> <app id or empty>") and answers one JSON line each. Long-lived, so commands cost no PowerShell start-up.
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 Add-Type -AssemblyName System.Runtime.WindowsRuntime
-$asTask = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`+"`"+String.raw`1' } | Select-Object -First 1
+$asTask = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' } | Select-Object -First 1
 function Wait-Op($op, [type]$type) { $t = $asTask.MakeGenericMethod($type).Invoke($null, @($op)); [void]$t.Wait(5000); $t.Result }
 $null = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType = WindowsRuntime]
 $null = [Windows.Storage.Streams.IRandomAccessStreamWithContentType, Windows.Storage.Streams, ContentType = WindowsRuntime]
@@ -72,4 +71,3 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
   [Console]::Out.WriteLine(($out | ConvertTo-Json -Compress))
   [Console]::Out.Flush()
 }
-`

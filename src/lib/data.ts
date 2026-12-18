@@ -1,5 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react'
-import type { Entity, RecordOf } from '../../electron/entities.ts'
+import type { Entity, RecordOf } from './entities.ts'
 import { api } from './api.ts'
 
 // One cache per collection, shared by every widget showing it. Writes update the cache only

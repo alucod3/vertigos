@@ -5,7 +5,7 @@ import { api, isDesktop } from '../lib/api.ts'
 import { patch, remove, restore, save, useRecords } from '../lib/data.ts'
 import { useOpenRequest } from '../lib/open.ts'
 import { useStore } from '../state/store.tsx'
-import { fold, type Note, type NoteVersion } from '../../electron/entities.ts'
+import { fold, type Note, type NoteVersion } from '../lib/entities.ts'
 import { ago, DataGate, errMsg, SaveBadge, useAutosave } from './common.tsx'
 
 const titleOf = (n: Pick<Note, 'title' | 'body'>) => n.title?.trim() || n.body?.split('\n').find((l) => l.trim())?.trim() || 'Nota sem título'

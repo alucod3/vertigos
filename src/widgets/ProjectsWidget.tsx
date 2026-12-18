@@ -5,7 +5,7 @@ import { api } from '../lib/api.ts'
 import { patch, remove, restore, save, uid, useRecords } from '../lib/data.ts'
 import { requestOpen, useOpenRequest } from '../lib/open.ts'
 import { useStore } from '../state/store.tsx'
-import { PROJECT_STATUSES, type Project, type ProjectStatus } from '../../electron/entities.ts'
+import { PROJECT_STATUSES, type Project, type ProjectStatus } from '../lib/entities.ts'
 import { DataGate, errMsg, useShowWidget } from './common.tsx'
 import { TaskList } from './TasksWidget.tsx'
 

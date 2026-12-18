@@ -1,6 +1,7 @@
 import { isDesktop } from '../lib/api.ts'
 import { useStore } from '../state/store.tsx'
-import { playerUrl } from '../../electron/entities.ts'
+import { WebPlayer } from '../widgets/MediaWidget.tsx'
+import { playerUrl } from '../lib/entities.ts'
 
 /** The YouTube playlist a "Música" widget started, as a URL, or undefined. */
 export const playingYouTube = (settings: Record<string, unknown>) => (typeof settings.yt === 'string' ? settings.yt : undefined)
@@ -15,7 +16,7 @@ export function MusicHost() {
   if (!isDesktop || !url) return null
   return (
     <div aria-hidden className="pointer-events-none fixed -left-[10000px] top-0 h-[270px] w-[480px]">
-      <webview key={url} src={playerUrl(url, true)} partition="persist:media" className="flex h-full w-full" />
+      <WebPlayer key={url} src={playerUrl(url, true)} className="h-full w-full" />
     </div>
   )
 }

@@ -1,8 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { matches, toggled, visible } from '../src/widgets/task-logic.ts'
-import { fold, sanitize } from '../electron/entities.ts'
-import type { Task } from '../electron/entities.ts'
+import { fold, sanitize } from '../src/lib/entities.ts'
+import type { Task } from '../src/lib/entities.ts'
 
 const T = (p: Partial<Task>): Task => ({ id: Math.random().toString(36), createdAt: 1, updatedAt: 1, title: 't', ...p })
 const today = '2026-12-18'

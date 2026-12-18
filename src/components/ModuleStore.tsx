@@ -1,6 +1,6 @@
 import { Check, Plus, Search, X } from 'lucide-react'
 import { useState, useSyncExternalStore } from 'react'
-import { fold } from '../../electron/entities.ts'
+import { fold } from '../lib/entities.ts'
 import { activeWorkspace } from '../state/model.ts'
 import { useStore } from '../state/store.tsx'
 import { FEATURES, WIDGETS } from '../widgets/registry.ts'

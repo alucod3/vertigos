@@ -11,14 +11,14 @@ export const ENTITIES = {
     required: ['title'], search: ['title', 'notes'],
   },
   projects: { fields: { name: 'text', description: 'text', status: 'text', links: 'json' }, required: ['name'], search: ['name', 'description'] },
-  shortcuts: { fields: { name: 'text', kind: 'text', target: 'text', group: 'text', favorite: 'bool', sort: 'int' }, required: ['name', 'target'], search: ['name', 'target', 'group'] },
+  shortcuts: { fields: { name: 'text', kind: 'text', target: 'text', group: 'text', favorite: 'bool', sort: 'int', uses: 'int', usedAt: 'int' }, required: ['name', 'target'], search: ['name', 'target', 'group'] },
   swipes: {
     fields: { title: 'text', content: 'text', category: 'text', tags: 'json', links: 'json', favorite: 'bool', projectId: 'text' },
     required: ['category'], search: ['title', 'content', 'tags', 'category'],
   },
   routines: { fields: { name: 'text', workspaceId: 'text', hotkey: 'text', actions: 'json' }, required: ['name'], search: ['name'] },
   media: {
-    fields: { title: 'text', url: 'text', path: 'text', category: 'text', favorite: 'bool', later: 'bool', playedAt: 'int' },
+    fields: { title: 'text', url: 'text', path: 'text', category: 'text', favorite: 'bool', later: 'bool', playedAt: 'int', position: 'int' },
     required: ['title'], search: ['title', 'url', 'path', 'category'],
   },
 } as const satisfies Record<string, { fields: Record<string, FieldType>; required: readonly string[]; search: readonly string[] }>
@@ -44,7 +44,7 @@ export type ProjectStatus = 'active' | 'paused' | 'done'
 export type ProjectLink = { id: string; label: string; url: string }
 export type Project = Base & { name: string; description?: string; status?: ProjectStatus; links?: ProjectLink[] }
 export type ShortcutKind = 'url' | 'folder' | 'file' | 'app'
-export type Shortcut = Base & { name: string; kind: ShortcutKind; target: string; group?: string; favorite?: boolean; sort?: number }
+export type Shortcut = Base & { name: string; kind: ShortcutKind; target: string; group?: string; favorite?: boolean; sort?: number; uses?: number; usedAt?: number }
 /** One step of a routine. "script" (.bat/.cmd) runs only after the user authorizes that exact file in a system dialog. */
 export type RoutineAction = { id: string; kind: ShortcutKind | 'script'; target: string; label?: string }
 export type Routine = Base & { name: string; workspaceId?: string; hotkey?: string; actions?: RoutineAction[] }
@@ -52,27 +52,30 @@ export const ACTION_KINDS = ['app', 'folder', 'file', 'url', 'script'] as const
 export const SCRIPT_EXT = /\.(bat|cmd)$/i
 
 /** A web link (YouTube, Twitch, podcast, live) or a local audio/video file. */
-export type Media = Base & { title: string; url?: string; path?: string; category?: string; favorite?: boolean; later?: boolean; playedAt?: number }
+export type Media = Base & { title: string; url?: string; path?: string; category?: string; favorite?: boolean; later?: boolean; playedAt?: number
+  /** Seconds where a local file was paused, to pick up from there. */
+  position?: number }
 export const MEDIA_EXT = /\.(mp4|webm|mkv|mov|m4v|ogv|mp3|m4a|aac|wav|ogg|opus|flac)$/i
 /**
  * Link → URL of the service's own player, so it plays inside the app with the service's real controls.
  * Anything not recognised plays as the page itself.
  */
-export function playerUrl(raw: string, autoplay: boolean): string {
+export function playerUrl(raw: string, autoplay: boolean, startSec = 0, parent = typeof location === 'undefined' ? 'tauri.localhost' : location.hostname): string {
   let u: URL
   try { u = new URL(raw) } catch { return raw }
   const host = u.hostname.replace(/^(www\.|m\.)/, '')
   if (host === 'youtu.be' || host === 'youtube.com' || host === 'music.youtube.com') {
     const id = host === 'youtu.be' ? u.pathname.slice(1) : u.searchParams.get('v') ?? u.pathname.match(/^\/(?:shorts|live|embed)\/([\w-]+)/)?.[1]
     const list = u.searchParams.get('list')
-    const q = `autoplay=${autoplay ? 1 : 0}&rel=0`
+    // enablejsapi: focus sessions pause it by postMessage; start: resume where it stopped.
+    const q = `autoplay=${autoplay ? 1 : 0}&rel=0&enablejsapi=1${startSec > 5 ? `&start=${Math.floor(startSec)}` : ''}`
     if (id && /^[\w-]{6,}$/.test(id)) return `https://www.youtube.com/embed/${id}?${q}`
     if (list && /^[\w-]+$/.test(list)) return `https://www.youtube.com/embed/videoseries?list=${list}&${q}`
   }
   if (host === 'twitch.tv') {
     const [a, b] = u.pathname.split('/').filter(Boolean)
-    // Twitch's own pop-out player: accepts being the top page with parent=twitch.tv.
-    const base = `https://player.twitch.tv/?parent=twitch.tv&player=popout&autoplay=${autoplay}`
+    // Twitch's embed only plays inside the page it names as parent: ours.
+    const base = `https://player.twitch.tv/?parent=${parent}&autoplay=${autoplay}`
     if (a === 'videos' && /^\d+$/.test(b ?? '')) return `${base}&video=v${b}`
     if (a && !b && /^\w+$/.test(a)) return `${base}&channel=${a}`
   }

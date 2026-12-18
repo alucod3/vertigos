@@ -1,4 +1,4 @@
-import type { Repeat, Task } from '../../electron/entities.ts'
+import type { Repeat, Task } from '../lib/entities.ts'
 
 export type TaskFilter = 'today' | 'upcoming' | 'all' | 'done'
 export const FILTERS: { id: TaskFilter; label: string }[] = [

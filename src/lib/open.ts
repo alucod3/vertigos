@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import type { Entity } from '../../electron/entities.ts'
+import type { Entity } from './entities.ts'
 
 // "Open this item" requests (from search or the inbox) handed to whichever widget shows that kind of item.
 type Req = { entity: Entity; id: string }

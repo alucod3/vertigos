@@ -1,4 +1,5 @@
-import { describe, ENTITY_NAMES, fold, sanitize, searchText, type Entity, type NoteVersion, type SearchHit } from '../../electron/entities.ts'
+import { tauriBridge } from './tauri-bridge.ts'
+import { describe, ENTITY_NAMES, fold, sanitize, searchText, type Entity, type NoteVersion, type SearchHit } from './entities.ts'
 
 export type DisplayInfo = {
   id: number
@@ -13,7 +14,7 @@ export type DisplayInfo = {
 
 export type LoadResult = { state: unknown; source: 'main' | 'backup' | 'fresh'; problem?: string; path?: string; migratedFrom?: string }
 export type Diagnostics = {
-  app: string; electron: string; chrome: string; node: string; sqlite: string; os: string; packaged: boolean
+  app: string; tauri: string; webview: string; sqlite: string; os: string; packaged: boolean
   uptimeMin: number; memoryMB: number; processes: number
   db: { counts: Record<string, number>; trash: number; integrity: string; schema: number; sizeBytes: number }
   backups: number; lastBackup: string | null; dataDir: string; log: string[]
@@ -23,6 +24,7 @@ export type CalEvent = { id: string; calendar: string; title: string; start: num
 export type Weather = {
   current: { temperature_2m: number; apparent_temperature: number; relative_humidity_2m: number; weather_code: number; wind_speed_10m: number; is_day: number }
   daily: { time: string[]; weather_code: number[]; temperature_2m_max: number[]; temperature_2m_min: number[]; precipitation_probability_max: (number | null)[] }
+  hourly?: { time: string[]; temperature_2m: number[]; precipitation_probability: (number | null)[]; weather_code: number[] }
 }
 export type SystemStats = {
   cpu: number; cores: number; memTotal: number; memFree: number; uptime: number
@@ -33,7 +35,7 @@ export type RoutineRun = { id: string; name: string; workspaceId?: string; resul
 export type CaptureShortcut = { accelerator: string; registered: boolean; error: string }
 type Rec = Record<string, unknown> & { id: string; createdAt: number; updatedAt: number }
 
-type Bridge = {
+export type Bridge = {
   load(): Promise<LoadResult>
   save(state: unknown): Promise<{ ok: true; savedAt: number }>
   saveSync(state: unknown): { ok: boolean; error?: string }
@@ -121,15 +123,19 @@ type Bridge = {
   }
   messenger: {
     logout(service: 'whatsapp' | 'telegram'): Promise<boolean>
+    /** Lays the service's own webview over the widget's empty box (CSS pixels), or hides it (null). */
+    place(service: 'whatsapp' | 'telegram', rect: { x: number; y: number; w: number; h: number } | null): Promise<void>
+    reload(service: 'whatsapp' | 'telegram'): Promise<void>
+    /** Unread count from the page title. */
+    onUnread(fn: (u: { service: 'whatsapp' | 'telegram'; count: number }) => void): () => void
     /** WhatsApp's calls live only in its Windows app: opens it, or its official download page when missing. */
     openWhatsAppApp(): Promise<'app' | 'download'>
   }
+  /** Title-bar buttons (the window has no Windows frame). */
+  window: { minimize(): Promise<void>; toggleMaximize(): Promise<void>; close(): Promise<void> }
   platform: string
 }
 
-declare global {
-  interface Window { vertigos?: Bridge }
-}
 
 const KEY = 'vertigos.state'
 const DB_KEY = 'vertigos.db'
@@ -227,7 +233,8 @@ const browserBridge: Bridge = {
   // Browser preview: no local files; links open in a tab.
   dictation: { async status() { return { installed: false, running: false, bindings: null } }, async ensure() { return false }, async openHandy() { return false }, async history() { return [] }, async install() {} },
   music: { async send() { return { error: 'O controle de música funciona no app desktop.' } }, async openSpotify() { return 'web' as const } },
-  messenger: { async logout() { return false }, async openWhatsAppApp() { return 'download' as const } },
+  messenger: { async logout() { return false }, async openWhatsAppApp() { return 'download' as const }, async place() {}, async reload() {}, onUnread() { return () => {} } },
+  window: { async minimize() {}, async toggleMaximize() {}, async close() {} },
   calendar: {
     async list() { return [] },
     async add() { throw new Error('Disponível no app desktop.') },
@@ -253,8 +260,10 @@ const browserBridge: Bridge = {
   platform: 'browser',
 }
 
-export const api: Bridge = window.vertigos ?? browserBridge
-export const isDesktop = !!window.vertigos
+export const isDesktop = '__TAURI_INTERNALS__' in window
+export const api: Bridge = isDesktop ? tauriBridge : browserBridge
+/** Local media file, served by id only (never by path). */
+export const mediaSrc = (id: string) => `http://vmedia.localhost/${encodeURIComponent(id)}`
 
 /** Browser preview copy: async API, or a hidden textarea when the page is not focused. */
 async function copyInPage(text: string) {

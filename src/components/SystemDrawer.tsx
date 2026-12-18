@@ -351,7 +351,7 @@ function Diagnostics() {
         <dt className="text-muted">Registros</dt><dd>{Object.entries(d.db.counts).map(([k, n]) => `${k} ${n}`).join(' · ') || 'nenhum'}{d.db.trash ? ` · lixeira ${d.db.trash}` : ''}</dd>
         <dt className="text-muted">Backups</dt><dd>{d.backups}{d.lastBackup && ` · último: ${d.lastBackup.replace(/^vertigos-|\.db$/g, '')}`}</dd>
         <dt className="text-muted">Memória</dt><dd>{d.memoryMB} MB em {d.processes} processos · aberto há {d.uptimeMin} min</dd>
-        <dt className="text-muted">Versões</dt><dd className="text-xs">VertigOS {d.app} · Electron {d.electron} · SQLite {d.sqlite} · {d.os}</dd>
+        <dt className="text-muted">Versões</dt><dd className="text-xs">VertigOS {d.app} · Tauri {d.tauri} · WebView2 {d.webview} · SQLite {d.sqlite} · {d.os}</dd>
         <dt className="text-muted">Erros recentes</dt><dd className="text-xs">{d.log.length ? `${d.log.length} no log` : 'nenhum'}</dd>
       </dl>
       {d.log.length > 0 && <pre className="mt-2 max-h-32 overflow-auto rounded-md bg-s1 p-2 text-[0.7rem] text-muted select-text">{d.log.join('\n')}</pre>}

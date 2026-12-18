@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useReducer, useRef, useState, type ReactNode } from 'react'
-import { api, type LoadResult } from '../lib/api.ts'
+import { api, isDesktop, type LoadResult } from '../lib/api.ts'
 import { defaultState, normalizeState, reduce, type Action, type AppState } from './model.ts'
 
 export type SaveStatus = 'loading' | 'saving' | 'saved' | 'error'
@@ -84,9 +84,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
     window.addEventListener('pagehide', flush)
     window.addEventListener('beforeunload', flush)
+    // Desktop: the window waits for the save to be on disk before it closes.
+    let unlisten: (() => void) | undefined
+    if (isDesktop) {
+      import('@tauri-apps/api/window').then(({ getCurrentWindow }) => getCurrentWindow().onCloseRequested(async () => {
+        if (dirty.current) await api.save(stateRef.current).catch(() => {})
+      })).then((u) => { unlisten = u })
+    }
     return () => {
       window.removeEventListener('pagehide', flush)
       window.removeEventListener('beforeunload', flush)
+      unlisten?.()
     }
   }, [])
 

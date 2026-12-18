@@ -1,11 +1,12 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
-import { isDesktop } from '../lib/api.ts'
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore, type RefObject } from 'react'
+import { api, isDesktop } from '../lib/api.ts'
 import { useStore } from '../state/store.tsx'
 import { useEditing } from '../state/layoutEdit.ts'
 
 // WhatsApp and Telegram must keep running (messages, notifications, unread count) while their widget is in another
-// workspace, collapsed or off screen. So their <webview> lives here, once, outside the workspaces, and is laid over
-// the widget's empty slot whenever that slot is on screen. A webview that leaves the DOM would reload and lose that.
+// workspace, collapsed or off screen. Each is a native WebView2 of its own (Rust: messenger.rs), created once and laid
+// over the widget's empty slot whenever that slot is on screen, hidden otherwise. A native view sits above the page,
+// so it also hides while a dialog is open or the layout is being adjusted.
 
 export type Service = 'whatsapp' | 'telegram'
 export const SERVICES: Record<Service, { name: string; url: string }> = {
@@ -15,7 +16,6 @@ export const SERVICES: Record<Service, { name: string; url: string }> = {
 
 const slots = new Map<Service, HTMLElement>()
 const unread = new Map<Service, number>()
-const views = new Map<Service, HTMLElement & { reload(): void }>()
 const subs = new Set<() => void>()
 let version = 0
 const notify = () => { version++; subs.forEach((f) => f()) }
@@ -36,64 +36,44 @@ export function useUnread() {
   return unread
 }
 
-export const reloadMessenger = (s: Service) => views.get(s)?.reload()
-
-/** "(3) WhatsApp", "Telegram (3)" → 3. */
-export const unreadFromTitle = (title: string) => Number(title.match(/\((\d+)\)/)?.[1] ?? 0)
+export const reloadMessenger = (s: Service) => { api.messenger.reload(s).catch(() => {}) }
 
 export function MessengerHost() {
   const { state } = useStore()
   const active = (Object.keys(SERVICES) as Service[]).filter((s) => !state.prefs.removed.includes(s) && state.workspaces.some((ws) => ws.widgets.some((w) => w.type === s && !w.hidden)))
+  useEffect(() => api.messenger.onUnread(({ service, count }) => { if (unread.get(service) !== count) { unread.set(service, count); notify() } }), [])
   if (!isDesktop) return null
-  return <>{active.map((s) => <View key={s} service={s} />)}</>
+  return <>{(Object.keys(SERVICES) as Service[]).map((s) => <View key={s} service={s} active={active.includes(s)} />)}</>
 }
 
-function View({ service }: { service: Service }) {
-  const box = useRef<HTMLDivElement>(null)
-  const view = useRef<HTMLElement & { reload(): void }>(null)
+function View({ service, active }: { service: Service; active: boolean }) {
   const [, setTick] = useState(0)
   const editing = useEditing()
   useEffect(() => subscribe(() => setTick((n) => n + 1)), [])
+  const slot = active ? slots.get(service) : undefined
 
   // Follow the slot on resize and scroll (plus a light check while it is on screen, for moves that resize nothing).
-  // Not every frame: that kept a CPU core busy for nothing.
-  const slot = slots.get(service)
   useEffect(() => {
-    const el = box.current!
     let last = ''
     const follow = () => {
       const r = slot?.isConnected ? slot.getBoundingClientRect() : undefined
-      const key = r && r.width > 0 && r.height > 0 ? `${r.left},${r.top},${r.width},${r.height}` : 'hidden'
+      const covered = editing || !!document.querySelector('dialog[open]')
+      const key = r && r.width > 0 && r.height > 0 && !covered && !document.hidden ? `${Math.round(r.left)},${Math.round(r.top)},${Math.round(r.width)},${Math.round(r.height)}` : 'hidden'
       if (key === last) return
       last = key
-      if (key === 'hidden') Object.assign(el.style, { visibility: 'hidden', pointerEvents: 'none' })
-      else Object.assign(el.style, { visibility: 'visible', pointerEvents: 'auto', left: `${r!.left}px`, top: `${r!.top}px`, width: `${r!.width}px`, height: `${r!.height}px` })
+      api.messenger.place(service, key === 'hidden' ? null : { x: r!.left, y: r!.top, w: r!.width, h: r!.height }).catch(() => {})
     }
     follow()
-    if (!slot) return
     const ro = new ResizeObserver(follow)
-    ro.observe(slot)
+    if (slot) ro.observe(slot)
     ro.observe(document.documentElement)
+    const mo = new MutationObserver(follow)
+    mo.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['open'], childList: true })
     window.addEventListener('scroll', follow, true)
     window.addEventListener('resize', follow)
-    const id = setInterval(() => { if (!document.hidden) follow() }, 400)
-    return () => { ro.disconnect(); window.removeEventListener('scroll', follow, true); window.removeEventListener('resize', follow); clearInterval(id) }
-  }, [service, slot])
+    const id = setInterval(follow, 400)
+    return () => { ro.disconnect(); mo.disconnect(); window.removeEventListener('scroll', follow, true); window.removeEventListener('resize', follow); clearInterval(id); api.messenger.place(service, null).catch(() => {}) }
+  }, [service, slot, editing])
 
-  useEffect(() => {
-    const v = view.current!
-    views.set(service, v)
-    const onTitle = (e: Event) => {
-      const n = unreadFromTitle((e as unknown as { title: string }).title)
-      if (unread.get(service) !== n) { unread.set(service, n); notify() }
-    }
-    v.addEventListener('page-title-updated', onTitle)
-    return () => { v.removeEventListener('page-title-updated', onTitle); views.delete(service); unread.delete(service); notify() }
-  }, [service])
-
-  return (
-    <div ref={box} data-messenger={service} className={`fixed z-10 overflow-hidden rounded-b-xl ${editing ? 'pointer-events-none! opacity-40' : ''}`} style={{ visibility: 'hidden', left: 0, top: 0, width: 1, height: 1 }}>
-      <webview ref={view} src={SERVICES[service].url} partition={`persist:${service}`} className="flex h-full w-full" />
-    </div>
-  )
+  return null
 }

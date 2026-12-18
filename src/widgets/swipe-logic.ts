@@ -1,4 +1,4 @@
-import { fold, SWIPE_CATEGORIES, type Swipe, type SwipeCategory } from '../../electron/entities.ts'
+import { fold, SWIPE_CATEGORIES, type Swipe, type SwipeCategory } from '../lib/entities.ts'
 
 export type SwipeFilter = { q: string; category?: SwipeCategory; tag?: string; favorites?: boolean }
 

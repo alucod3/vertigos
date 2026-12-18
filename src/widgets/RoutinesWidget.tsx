@@ -7,7 +7,7 @@ import { applyRun } from './routine-logic.ts'
 import { remove, restore, save, uid, useRecords } from '../lib/data.ts'
 import { useOpenRequest } from '../lib/open.ts'
 import { useStore } from '../state/store.tsx'
-import type { Routine, RoutineAction } from '../../electron/entities.ts'
+import type { Routine, RoutineAction } from '../lib/entities.ts'
 import { DataGate, errMsg, SaveBadge, useAutosave } from './common.tsx'
 
 const KINDS: [RoutineAction['kind'], string][] = [['app', 'Programa'], ['folder', 'Pasta'], ['file', 'Arquivo'], ['url', 'Site'], ['script', 'Script autorizado (.bat/.cmd)']]

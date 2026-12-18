@@ -1,11 +1,11 @@
 import { Clock, ExternalLink, FolderOpen, Maximize2, Minimize2, PictureInPicture2, Play, Plus, Search, Star, Trash2, X } from 'lucide-react'
 import { useState } from 'react'
 import { Button, IconButton, Modal, TextInput } from '../components/ui.tsx'
-import { api } from '../lib/api.ts'
+import { api, mediaSrc } from '../lib/api.ts'
 import { patch, remove, restore, save, useRecords } from '../lib/data.ts'
 import { useOpenRequest } from '../lib/open.ts'
 import { useStore } from '../state/store.tsx'
-import { fold, playerUrl, type Media } from '../../electron/entities.ts'
+import { fold, playerUrl, type Media } from '../lib/entities.ts'
 import type { WidgetProps } from './registry.ts'
 import { DataGate, errMsg } from './common.tsx'
 
@@ -49,6 +49,15 @@ export default function MediaWidget({ w }: WidgetProps) {
     .filter((m) => words.every((x) => fold(`${m.title} ${m.category ?? ''} ${m.url ?? m.path}`).includes(x)))
     .sort((a, b) => tab === 'history' ? (b.playedAt ?? 0) - (a.playedAt ?? 0) : Number(!!b.favorite) - Number(!!a.favorite) || b.createdAt - a.createdAt)
 
+  // Local files pick up where they were paused; finishing (last 5 s) starts over next time.
+  const resume = (m: Media) => ({
+    onLoadedMetadata: (e: React.SyntheticEvent<HTMLMediaElement>) => { if (m.position) e.currentTarget.currentTime = m.position },
+    onPause: (e: React.SyntheticEvent<HTMLMediaElement>) => {
+      const el = e.currentTarget
+      const position = el.duration - el.currentTime < 5 ? 0 : Math.floor(el.currentTime)
+      if (position !== (m.position ?? 0)) patch('media', m, { position }).catch(() => {})
+    },
+  })
   const seen = (m: Media) => patch('media', m, { playedAt: Date.now(), later: false }).catch(() => {})
 
   async function play(m: Media) {
@@ -87,13 +96,13 @@ export default function MediaWidget({ w }: WidgetProps) {
             <IconButton size="sm" label="Fechar player" onClick={() => setPlaying(undefined)}><X size={13} /></IconButton>
           </div>
           {AUDIO.test(playing.path ?? '')
-            ? <audio key={playing.id} src={`vmedia://item/${playing.id}`} controls autoPlay={autoplay} className="w-full" />
+            ? <audio key={playing.id} src={mediaSrc(playing.id)} controls autoPlay={autoplay} className="w-full" {...resume(playing)} />
             : (
               // Largest 16:9 box that fits the space left, in either direction.
               <div className={big ? 'flex min-h-0 flex-1 items-center justify-center [container-type:size]' : ''}>
                 {playing.url
                   ? <WebPlayer key={playing.id} src={playerUrl(playing.url, autoplay)} className={big ? FIT : 'aspect-video w-full'} />
-                  : <video key={playing.id} src={`vmedia://item/${playing.id}`} controls autoPlay={autoplay} className={`object-contain ${big ? FIT : 'aspect-video w-full'}`} />}
+                  : <video key={playing.id} src={mediaSrc(playing.id)} controls autoPlay={autoplay} className={`object-contain ${big ? FIT : 'aspect-video w-full'}`} {...resume(playing)} />}
               </div>
             )}
         </div>
@@ -154,11 +163,9 @@ export default function MediaWidget({ w }: WidgetProps) {
   )
 }
 
-/** Desktop: an isolated <webview> (no Node, own session; enforced in the main process). Browser preview: an iframe. */
-function WebPlayer({ src, className }: { src: string; className: string }) {
-  return isDesktop
-    ? <webview src={src} partition="persist:media" className={`flex ${className}`} />
-    : <iframe src={src} title="Player" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowFullScreen className={`block ${className}`} />
+/** The service's own embedded player, sandboxed: no access to the app, no pop-ups, links open in a new tab (the browser). */
+export function WebPlayer({ src, className }: { src: string; className: string }) {
+  return <iframe src={src} title="Player" sandbox="allow-scripts allow-same-origin allow-presentation allow-popups allow-popups-to-escape-sandbox" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowFullScreen className={`block ${className}`} />
 }
 
 function AddMedia({ open, cats, onClose }: { open: boolean; cats: string[]; onClose: () => void }) {

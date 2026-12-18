@@ -2,29 +2,40 @@
 
 ## Stack
 
-Electron 45 · React 19 · TypeScript · Vite 8 · Tailwind CSS 4 · lucide-react (ícones).
-Nenhuma outra dependência de runtime.
+Rust · Tauri 2 (WebView2) · React 19 · TypeScript · Vite 8 · Tailwind CSS 4 · lucide-react (ícones).
+Rust: rusqlite (SQLite embutido), reqwest (rustls), sysinfo, chrono-tz + rrule (agenda), plugins oficiais do Tauri (atalho global, diálogo, abrir, área de transferência, iniciar com o Windows, instância única).
 
 ## Estrutura de pastas
 
 ```
-electron/
-  main.ts        processo principal: janela, monitores, IPC validado, links externos
-  preload.cts    única ponte para o renderer (contextBridge), compilada como CommonJS
-  store.ts       gravação atômica em JSON (posição da janela; leitura do state.json antigo)
-  db.ts          SQLite: migrações, backup diário, integridade, CRUD com lixeira, busca, histórico de notas
-  entities.ts    lista branca de tipos e campos, validação (compartilhada com o renderer)
+src-tauri/src/
+  lib.rs         janelas (principal, captura, player), monitores, atalhos globais, log, protocolo vmedia, filtro de origem do IPC
+  cmd.rs         comandos: estado, banco, atalhos, captura, backup, diagnóstico, rotinas, sistema
+  db.rs          SQLite: migrações, backup diário, integridade e recuperação, CRUD com lixeira, busca, histórico de notas
+  entities.rs    lista branca de tipos e campos, validação (espelha src/lib/entities.ts)
+  ical.rs        leitor iCal próprio com fusos e recorrência
+  info.rs        clima, câmbio, agenda, monitor do sistema
+  media.rs       arquivos locais (vmedia://, com Range), player destacado, pausar tudo
+  messenger.rs   WhatsApp/Telegram em WebView2 próprio sobre o espaço do widget
+  music.rs, dictation.rs, media-session.ps1   controle de mídia do Windows e Handy
 src/
   state/model.ts   modelo puro (tipos, reducer, normalização). Sem React, sem I/O: testável em Node
-  state/store.tsx  provider React: carrega, salva com debounce, flush síncrono ao fechar, undo e toasts
-  lib/api.ts       acesso à ponte; fallback localStorage só para pré-visualizar no navegador
+  state/store.tsx  provider React: carrega, salva com debounce, espera a gravação ao fechar, undo e toasts
+  lib/api.ts       acesso à ponte; lib/tauri-bridge.ts liga cada método a um comando Rust; fallback localStorage só no navegador
   lib/data.ts      cache por tipo de registro + gravação confirmada; lib/open.ts abre um item vindo da busca
-  components/      shell (barra, abas, painéis, paleta, onboarding, moldura de widget, UI base)
+  components/      shell (barra, abas, painéis, paleta, onboarding, moldura de widget, UI base, PlayerWindow)
   widgets/         registro + um arquivo por widget (carregado sob demanda via React.lazy)
-tests/             node:test, sem dependências: modelo, timer, armazenamento, banco, tarefas
-scripts/dev.mjs    sobe Vite + Electron
-scripts/smoke.mjs  teste ponta a ponta do app desktop real via DevTools Protocol
+tests/             node:test (lógica da interface); testes do banco, iCal e validação ficam no Rust (cargo test)
+scripts/smoke.mjs  teste ponta a ponta do app desktop real via DevTools Protocol do WebView2
 ```
+
+## Rust/Tauri (0.4)
+
+- Mesmo banco e mesma pasta (`%APPDATA%\vertigos`): quem atualiza da 0.3 mantém tudo. O estado da janela foi para o kv do banco.
+- Janela sem moldura do Windows: barra própria arrastável com minimizar, maximizar e fechar. Fechar espera a última gravação.
+- Mídia: players do YouTube/Twitch/Spotify em iframe isolado (sandbox) na página; arquivos locais servidos por `vmedia.localhost` com Range. Arquivos locais retomam de onde foram pausados.
+- Mensageiros: cada serviço num WebView2 nativo com perfil próprio, posto sobre o espaço do widget e escondido quando há diálogo aberto ou modo ajustes. Microfone e câmera usam o pedido de permissão do próprio WebView2.
+- Widgets: Acesso Rápido ordena pelo uso dentro de cada grupo; Clima avisa a primeira hora com chuva provável (≥ 50%) nas próximas 12 h.
 
 ## Decisões
 
@@ -117,9 +128,9 @@ scripts/smoke.mjs  teste ponta a ponta do app desktop real via DevTools Protocol
 
 ## Segurança
 
-`contextIsolation`, `sandbox`, `nodeIntegration: false`; preload expõe uma API pequena (estado, `db`, `shortcuts`, `capture`, monitores, link externo, copiar texto); todo IPC confere a origem do frame e valida o payload (objeto versionado, máx. 5 MB; links só http/https); navegação para fora do app bloqueada; `window.open` vira navegador externo; CSP `script-src 'self'` no build; instância única.
+A tela não tem Node; só chama comandos Rust registrados. Todo comando passa por um filtro que aceita apenas as janelas do app (main, capture, player) servidas de `tauri.localhost`; os WebView2 dos mensageiros não têm IPC. Cada comando valida o payload (objeto versionado, máx. 5 MB; links só http/https). CSP no `tauri.conf.json`: só scripts do app, rede só para o IPC, iframes só https. Navegação para fora do app bloqueada; pop-ups vão para o navegador; instância única.
 
-Quick Access (Fase 2): o renderer só envia o **id** do atalho; o destino é lido do banco no processo principal. Links só http(s); caminhos precisam ser absolutos e existir; scripts e instaladores (`.bat`, `.cmd`, `.ps1`, `.vbs`, `.js`, `.msi`, `.reg`…) são recusados até a fase de automação. Arquivos abrem com `shell.openPath` (o Windows decide o programa), nunca com um shell.
+Quick Access (Fase 2): o renderer só envia o **id** do atalho; o destino é lido do banco no processo principal. Links só http(s); caminhos precisam ser absolutos e existir; scripts e instaladores (`.bat`, `.cmd`, `.ps1`, `.vbs`, `.js`, `.msi`, `.reg`…) são recusados até a fase de automação. Arquivos abrem com o plugin de abrir do Tauri (o Windows decide o programa), nunca com um shell.
 
 ## Riscos técnicos e como estão tratados
 
@@ -136,10 +147,4 @@ Quick Access (Fase 2): o renderer só envia o **id** do atalho; o destino é lid
 
 ## Como rodar
 
-```
-npm install
-npm run dev        # desenvolvimento (Vite + Electron com hot reload)
-npm start          # build + app desktop
-npm test           # testes de lógica e armazenamento
-npm run build && node scripts/smoke.mjs   # teste ponta a ponta do app real
-```
+Veja "Desenvolver" no README (toolchain llvm-mingw, `npm run dev`, `npm test`, `npm run dist`, `scripts/smoke.mjs`).

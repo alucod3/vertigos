@@ -2,6 +2,7 @@ import { Cloud, CloudDrizzle, CloudFog, CloudLightning, CloudRain, CloudSnow, Cl
 import { useEffect, useState } from 'react'
 import { Button, IconButton, TextInput } from '../components/ui.tsx'
 import { api, isDesktop, type Weather } from '../lib/api.ts'
+import { rainSoon } from '../lib/weather.ts'
 import type { WidgetProps } from './registry.ts'
 import { errMsg } from './common.tsx'
 
@@ -57,6 +58,7 @@ export default function WeatherWidget({ w, set }: WidgetProps) {
         <span className="flex items-center gap-1"><Droplets size={12} /> {c.relative_humidity_2m}%</span>
         <span className="flex items-center gap-1"><Wind size={12} /> {Math.round(c.wind_speed_10m)} km/h</span>
       </div>
+      {rainSoon(data) && <p className="flex items-center gap-1 text-xs text-sky-400"><Droplets size={12} /> {rainSoon(data)}</p>}
       <div className="mt-auto grid grid-cols-4 gap-1 border-t border-line pt-2">
         {data.daily.time.map((day, i) => {
           const [l, DIcon] = sky(data.daily.weather_code[i])

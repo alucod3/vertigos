@@ -35,20 +35,19 @@ Seus dados ficam em `%APPDATA%\vertigos` (`vertigos.db`, `backups\`, `logs\`).
 
 ## Desenvolver
 
-Requer Node.js 24+.
+O app é em Rust (Tauri 2) com a interface em React rodando no WebView2 do Windows. Requer Node.js 24+, Rust e um linker C. Sem o Visual Studio Build Tools, funciona com o llvm-mingw portátil (já configurado em `src-tauri/.cargo/config.toml` e `src-tauri/rust-toolchain.toml`):
 
 ```powershell
+$env:PATH = "$env:USERPROFILE\tools\llvm-mingw\bin;$env:PATH"
 npm install
 npm run dev        # app com recarga ao vivo
-npm test           # testes unitários
-npm start          # build e abre o app
-npm run dist       # gera o instalador em release\
-node scripts/smoke.mjs        # teste completo no app desktop real (usa uma pasta de dados temporária)
-node scripts/media-check.mjs  # reprodução de mídia no app real (precisa de internet)
+npm test           # testes da interface (node:test) e do Rust (cargo test)
+npm run dist       # gera o instalador em src-tauri\target\...\release\bundle\nsis
+npx tauri build --debug --no-bundle; node scripts/smoke.mjs   # teste completo no app real (pasta de dados temporária)
 ```
 
-Se `npm run dist` falhar com "could not open file" do NSIS, o caminho da pasta passou de 260 caracteres: rode a partir de uma pasta mais curta.
+Se a compilação falhar com caminho não encontrado, a pasta passou de 260 caracteres: mapeie uma letra curta (`subst V: <pasta>`) e rode de `V:\`.
 
 ## Segurança
 
-Renderer isolado (`contextIsolation`, `sandbox`, sem Node), preload com API mínima, todo IPC confere a origem e valida os dados, CSP no build. Caminhos e links são conferidos no processo principal; scripts só rodam com autorização explícita por arquivo; o player de mídia roda isolado em sessão própria. Detalhes em [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md); testes de usabilidade em [docs/USABILITY-AUDIT.md](docs/USABILITY-AUDIT.md).
+Toda a lógica de sistema fica no Rust: banco, arquivos, atalhos, rede, processos. A tela não tem Node nem rede (CSP); cada comando confere de qual janela veio e valida os dados. Caminhos e links são conferidos no Rust; scripts só rodam com autorização explícita por arquivo; WhatsApp e Telegram rodam em WebView2 próprio, sem acesso aos comandos do app. Detalhes em [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md); testes de usabilidade em [docs/USABILITY-AUDIT.md](docs/USABILITY-AUDIT.md).

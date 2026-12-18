@@ -5,7 +5,7 @@ import { api, isDesktop } from '../lib/api.ts'
 import { patch, remove, restore, save, useRecords } from '../lib/data.ts'
 import { useOpenRequest } from '../lib/open.ts'
 import { useStore } from '../state/store.tsx'
-import { SHORTCUT_KINDS, type Shortcut, type ShortcutKind } from '../../electron/entities.ts'
+import { SHORTCUT_KINDS, type Shortcut, type ShortcutKind } from '../lib/entities.ts'
 import { copyToClipboard, DataGate, errMsg } from './common.tsx'
 
 const KIND: Record<ShortcutKind, { label: string; Icon: typeof Globe }> = {
@@ -55,7 +55,7 @@ export default function QuickAccessWidget() {
     } catch (e) { toast(errMsg(e)) }
   }
 
-  const sorted = [...(items ?? [])].sort((a, b) => Number(!!b.favorite) - Number(!!a.favorite) || (a.group ?? '').localeCompare(b.group ?? '') || a.name.localeCompare(b.name))
+  const sorted = [...(items ?? [])].sort((a, b) => Number(!!b.favorite) - Number(!!a.favorite) || (a.group ?? '').localeCompare(b.group ?? '') || (b.uses ?? 0) - (a.uses ?? 0) || a.name.localeCompare(b.name))
   const groups = [...new Set(sorted.map((s) => (s.favorite ? '★ Favoritos' : s.group?.trim() || 'Geral')))]
 
   return (

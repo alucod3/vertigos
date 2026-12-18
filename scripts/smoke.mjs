@@ -1,18 +1,18 @@
-// End-to-end check of the built desktop app: launches Electron against a temp data folder,
-// drives it over the DevTools protocol, and checks isolation, migration, persistence, capture and recovery.
-// Run after `npm run build`:  node scripts/smoke.mjs [screenshot-dir]
+// End-to-end check of the built desktop app (Rust/Tauri): launches it against a temp data folder, drives the
+// WebView2 page over the DevTools protocol, and checks isolation, migration, persistence, capture and recovery.
+// Run after `npx tauri build --debug --no-bundle`:  node scripts/smoke.mjs [exe] [screenshot-dir]
 import { execSync, spawn } from 'node:child_process'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import electron from 'electron'
 
 const PORT = 9333
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vertigos-smoke-'))
 const dbFile = path.join(dataDir, 'vertigos.db')
-const shotDir = process.argv[2]
+const exe = process.argv[2] ?? 'src-tauri/target/x86_64-pc-windows-gnullvm/debug/vertigos.exe'
+const shotDir = process.argv[3]
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 /** Reads the app's database from outside, the way a user's backup tool would. */
@@ -29,7 +29,7 @@ async function connect(target) {
   ws.onmessage = (m) => { const d = JSON.parse(m.data); pending.get(d.id)?.(d); pending.delete(d.id) }
   const send = (method, params = {}) => new Promise((r) => { pending.set(++id, r); ws.send(JSON.stringify({ id, method, params })) })
   const evaluate = async (expression) => {
-    const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true })
+    const r = await Promise.race([send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }), sleep(15000).then(() => { throw new Error(`no answer: ${expression.slice(0, 80)}`) })])
     if (r.result.exceptionDetails) throw new Error(r.result.exceptionDetails.exception?.description ?? 'eval failed')
     return r.result.result.value
   }
@@ -48,21 +48,32 @@ async function connect(target) {
 const pages = async () => (await (await fetch(`http://127.0.0.1:${PORT}/json`)).json()).filter((t) => t.type === 'page')
 
 async function launch() {
-  const proc = spawn(electron, ['.', `--remote-debugging-port=${PORT}`], { env: { ...process.env, VERTIGOS_USER_DATA: dataDir }, stdio: 'ignore' })
+  const proc = spawn(exe, [], { env: { ...process.env, VERTIGOS_USER_DATA: dataDir, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}` }, stdio: 'ignore' })
   let target
   for (let i = 0; i < 60 && !target; i++) {
     await sleep(250)
-    try { target = (await pages()).find((t) => !t.url.includes('#capture')) } catch {}
+    try { target = (await pages()).find((t) => t.url.startsWith('http://tauri.localhost') && !t.url.includes('#')) } catch {}
   }
   assert.ok(target, 'window never appeared')
   const page = await connect(target)
-  page.quit = async () => { page.close(); proc.kill(); await new Promise((r) => proc.once('exit', r)); await sleep(400) }
+  // Closes like the user does (title-bar button), so the close path saves too; killed only if it hangs.
+  page.quit = async () => {
+    const exited = new Promise((r) => proc.once('exit', r))
+    const t = setTimeout(() => proc.kill(), 8000)
+    page.evaluate(`window.__TAURI_INTERNALS__.invoke('win_close')`).catch(() => {}) // never answers: the page is gone
+    await exited; clearTimeout(t); page.close(); await sleep(1500)
+  }
   return page
 }
+
+// The page's bridge calls these Rust commands; errors arrive as strings.
+const V = (cmd, args = {}) => `window.__TAURI_INTERNALS__.invoke('${cmd}', ${JSON.stringify(args)})`
+const Err = (call, ok = 'ok') => `${call}.then(() => '${ok}', e => String(e))`
 
 const results = []
 const check = async (name, fn) => {
   try { await fn(); results.push(`PASS ${name}`) } catch (e) { results.push(`FAIL ${name}: ${e.message}`); process.exitCode = 1 }
+  console.log(results.at(-1))
 }
 
 // M: a Phase 1 user updates. Their state.json must come across untouched and they must not see onboarding again.
@@ -91,33 +102,37 @@ await check('M2 a daily backup exists and already holds the imported state', asy
 })
 await check('A2 renderer is isolated (no Node, only the bridge)', async () => {
   assert.equal(await app.evaluate(`typeof require + '|' + typeof process`), 'undefined|undefined')
-  assert.equal(await app.evaluate(`Object.keys(window.vertigos).sort().join()`), 'backups,calendar,capture,copyText,db,diag,dictation,info,listDisplays,load,media,messenger,music,openExternal,platform,routines,save,saveSync,shortcuts,system,useDisplay')
+  assert.equal(await app.evaluate(`typeof window.__TAURI_INTERNALS__.invoke`), 'function')
 })
-await check('A3 CSP is set in the built page', async () => assert.match(await app.evaluate(`document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.content ?? ''`), /script-src 'self'/))
+await check('A3 CSP blocks inline code and outside connections', async () => {
+  // DevTools may eval; a script the page itself injects may not run.
+  assert.equal(await app.evaluate(`new Promise((r) => { window.__csp = 'blocked'; const s = document.createElement('script'); s.textContent = 'window.__csp = "ran"'; document.head.append(s); setTimeout(() => r(window.__csp), 300) })`), 'blocked')
+  assert.equal(await app.evaluate(`fetch('https://example.com').then(() => 'fetched', () => 'blocked')`), 'blocked')
+})
 await check('A5 IPC rejects invalid state and unknown record types', async () => {
-  assert.match(await app.evaluate(`window.vertigos.save([1]).then(() => 'saved', e => e.message)`), /inválido/)
-  assert.match(await app.evaluate(`window.vertigos.db.upsert('users', { name: 'x' }).then(() => 'saved', e => e.message)`), /desconhecido/)
-  assert.match(await app.evaluate(`window.vertigos.db.upsert('tasks', { title: 'x', priority: 'DROP' }).then(() => 'saved', e => e.message)`), /número/)
+  assert.match(await app.evaluate(Err(V('store_save', { state: [1] }))), /inválido/)
+  assert.match(await app.evaluate(Err(V('db_upsert', { entity: 'users', rec: { name: 'x' } }))), /desconhecido/)
+  assert.match(await app.evaluate(Err(V('db_upsert', { entity: 'tasks', rec: { title: 'x', priority: 'DROP' } }))), /número/)
 })
-await check('A6 IPC rejects non-http links', async () => assert.match(await app.evaluate(`window.vertigos.openExternal('file:///C:/Windows/System32/calc.exe').then(() => 'opened', e => e.message)`), /http/))
+await check('A6 IPC rejects non-http links', async () => assert.match(await app.evaluate(Err(V('open_external', { url: 'file:///C:/Windows/System32/calc.exe' }))), /http/))
 
 // D: Quick Access never runs scripts and reports broken targets. Nothing is actually opened on screen.
 const script = path.join(dataDir, 'evil.bat')
 fs.writeFileSync(script, 'echo hi')
 await check('D1 scripts are refused, missing paths are reported, valid folders pass the check', async () => {
   const ids = await app.evaluate(`Promise.all([
-    window.vertigos.db.upsert('shortcuts', { name: 'script', kind: 'file', target: ${JSON.stringify(script)} }),
-    window.vertigos.db.upsert('shortcuts', { name: 'sumiu', kind: 'folder', target: 'C:\\\\nao\\\\existe\\\\mais' }),
-    window.vertigos.db.upsert('shortcuts', { name: 'dados', kind: 'folder', target: ${JSON.stringify(dataDir)} }),
+    ${V('db_upsert', { entity: 'shortcuts', rec: { name: 'script', kind: 'file', target: script } })},
+    ${V('db_upsert', { entity: 'shortcuts', rec: { name: 'sumiu', kind: 'folder', target: 'C:\\nao\\existe\\mais' } })},
+    ${V('db_upsert', { entity: 'shortcuts', rec: { name: 'dados', kind: 'folder', target: dataDir } })},
   ]).then(r => r.map(x => x.id))`)
-  assert.match((await app.evaluate(`window.vertigos.shortcuts.open('${ids[0]}')`)).error, /Scripts/)
-  assert.match((await app.evaluate(`window.vertigos.shortcuts.open('${ids[1]}')`)).error, /Não encontrado/)
-  const report = await app.evaluate(`window.vertigos.shortcuts.check()`)
+  assert.match((await app.evaluate(V('shortcut_open', { id: ids[0] }))).error, /Scripts/)
+  assert.match((await app.evaluate(V('shortcut_open', { id: ids[1] }))).error, /Não encontrado/)
+  const report = await app.evaluate(V('shortcut_check'))
   assert.equal(report[ids[2]], null)
   assert.match(report[ids[1]], /Não encontrado/)
   // A shortcut id is the only thing the page can pass: a path is not accepted as an id.
-  assert.match(await app.evaluate(`window.vertigos.shortcuts.open(${JSON.stringify(script)}).then(r => r.error ?? 'opened', e => e.message)`), /não encontrado/i)
-  for (const id of ids) await app.evaluate(`window.vertigos.db.remove('shortcuts', '${id}')`)
+  assert.match(await app.evaluate(Err(V('shortcut_open', { id: script }), 'opened')), /não encontrado/i)
+  for (const id of ids) await app.evaluate(V('db_remove', { entity: 'shortcuts', id }))
 })
 
 // B: capture from the widget, then from the global capture window; the main window sees it without reload.
@@ -143,11 +158,11 @@ await check('B2 Ctrl+Enter creates a task due today', async () => {
   assert.equal(JSON.parse(row.data).due, `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`)
 })
 await check('B3 global capture window saves and the main window updates live', async () => {
-  let key = await app.evaluate(`window.vertigos.capture.getShortcut()`)
+  let key = await app.evaluate(V('capture_get_shortcut'))
   // Another program (e.g. an installed VertigOS left open) can hold the default key: switching keys must still work.
-  if (!key.registered) key = await app.evaluate(`window.vertigos.capture.setShortcut('Ctrl+Alt+Shift+F8')`)
+  if (!key.registered) key = await app.evaluate(V('capture_set_shortcut', { accel: 'Ctrl+Alt+Shift+F8' }))
   assert.equal(key.registered, true, `global shortcut not registered: ${key.error}`)
-  await app.evaluate(`window.vertigos.capture.show()`)
+  await app.evaluate(V('capture_show'))
   let target
   for (let i = 0; i < 40 && !target; i++) { await sleep(250); target = (await pages()).find((t) => t.url.includes('#capture')) }
   assert.ok(target, 'capture window did not open')
@@ -161,7 +176,7 @@ await check('B3 global capture window saves and the main window updates live', a
   await app.waitFor(`document.body.innerText.includes('Caixa de entrada (2)')`)
 })
 await check('B4 global search finds captured text without accents', async () => {
-  const hits = await app.evaluate(`window.vertigos.db.search('ninguem ve')`)
+  const hits = await app.evaluate(V('db_search', { q: 'ninguem ve' }))
   assert.equal(hits.length, 1)
   assert.equal(hits[0].entity, 'inbox')
 })
@@ -191,33 +206,33 @@ await check('C2 copy confirms; global search finds the swipe by category name', 
   await app.waitFor(`/Copiado|Não foi possível copiar/.test(document.body.innerText)`)
   assert.match(await app.evaluate(`document.body.innerText.match(/Copiado|Não foi possível copiar/)?.[0]`), /Copiado/)
   assert.equal(execSync('powershell -NoProfile -Command "[Console]::OutputEncoding = [Text.Encoding]::UTF8; Get-Clipboard"', { encoding: 'utf8' }).trim(), 'Headline para página de vendas')
-  const hits = await app.evaluate(`window.vertigos.db.search('checkout headlines')`)
+  const hits = await app.evaluate(V('db_search', { q: 'checkout headlines' }))
   assert.equal(hits[0]?.entity, 'swipes')
 })
 await app.shot('5-creative-hub.png')
 
 // S: stability. Diagnostics report a healthy database; a manual backup is listed.
 await check('S1 diagnostics: database intact, records counted, no content exposed', async () => {
-  const d = await app.evaluate(`window.vertigos.diag.info()`)
+  const d = await app.evaluate(V('diag_info'))
   assert.equal(d.db.integrity, 'ok')
   assert.ok(d.db.counts.inbox >= 2)
   assert.ok(!JSON.stringify(d).includes('ninguém vê'), 'diagnostics leaked record text')
 })
 await check('S2 manual backup is created and listed', async () => {
-  const name = await app.evaluate(`window.vertigos.backups.now()`)
+  const name = await app.evaluate(V('backup_now'))
   assert.match(name, /manual/)
-  assert.ok((await app.evaluate(`window.vertigos.backups.list()`)).some((b) => b.name === name))
-  assert.match(await app.evaluate(`window.vertigos.backups.restore('../../etc.db').then(() => 'ok', e => e.message)`), /não encontrado/)
+  assert.ok((await app.evaluate(V('backup_list'))).some((b) => b.name === name))
+  assert.match(await app.evaluate(Err(V('backup_restore', { name: '../../etc.db' }))), /não encontrado/)
 })
 // R: routines. Nothing that would open a window on the user's screen: only refusals, workspace switch and hotkeys.
 await check('R1 routine reports each failed step and switches workspace', async () => {
   const bat = path.join(dataDir, 'tool.bat'); fs.writeFileSync(bat, 'echo hi')
-  const r = await app.evaluate(`window.vertigos.db.upsert('routines', { name: 'Edição', workspaceId: 'work', actions: [
-    { id: 'a', kind: 'folder', target: ${JSON.stringify(path.join(dataDir, 'nao-existe'))} },
-    { id: 'b', kind: 'file', target: ${JSON.stringify(bat)} },
+  const r = await app.evaluate(V('db_upsert', { entity: 'routines', rec: { name: 'Edição', workspaceId: 'work', actions: [
+    { id: 'a', kind: 'folder', target: path.join(dataDir, 'nao-existe') },
+    { id: 'b', kind: 'file', target: bat },
     { id: 'c', kind: 'app', target: 'relativo.exe' },
-  ] })`)
-  const res = await app.evaluate(`window.vertigos.routines.run('${r.id}')`)
+  ] } }))
+  const res = await app.evaluate(V('routine_run', { id: r.id }))
   assert.deepEqual(res.results.map((x) => x.ok), [false, false, false])
   assert.match(res.results[0].error, /Não encontrado/)
   assert.match(res.results[1].error, /Script autorizado/)
@@ -225,10 +240,10 @@ await check('R1 routine reports each failed step and switches workspace', async 
   assert.equal(res.workspaceId, 'work')
 })
 await check('R2 routine hotkeys register; one clashing with the capture key is reported', async () => {
-  const ok = await app.evaluate(`window.vertigos.db.upsert('routines', { name: 'Atalho', hotkey: 'Control+Alt+Shift+F9' })`)
-  const cap = (await app.evaluate(`window.vertigos.capture.getShortcut()`)).accelerator
-  const bad = await app.evaluate(`window.vertigos.db.upsert('routines', { name: 'Choque', hotkey: '${cap}' })`)
-  const keys = await app.evaluate(`window.vertigos.routines.keys()`)
+  const ok = await app.evaluate(V('db_upsert', { entity: 'routines', rec: { name: 'Atalho', hotkey: 'Control+Alt+Shift+F9' } }))
+  const cap = (await app.evaluate(V('capture_get_shortcut'))).accelerator
+  const bad = await app.evaluate(V('db_upsert', { entity: 'routines', rec: { name: 'Choque', hotkey: cap } }))
+  const keys = await app.evaluate(V('routine_keys'))
   assert.equal(keys[ok.id]?.error, undefined)
   assert.match(keys[bad.id]?.error ?? '', /Já usado/)
 })
@@ -242,7 +257,7 @@ await check('E1 reopen restores layout, text and records', async () => {
   await app.waitFor(`document.body.innerText.includes('Caixa de entrada (2)')`)
   assert.equal(query(`SELECT count(*) n FROM records WHERE entity = 'swipes' AND deleted_at IS NULL`)[0].n, 1)
 })
-await check('E2 window bounds were saved on close', async () => assert.ok(JSON.parse(fs.readFileSync(path.join(dataDir, 'window.json'), 'utf8')).bounds))
+await check('E2 window bounds were saved on close', async () => assert.ok(JSON.parse(query(`SELECT value FROM kv WHERE key = 'window_state'`)[0].value).bounds))
 await app.quit()
 
 // F: the database file is destroyed; the app comes back from the daily backup and says so.
@@ -257,5 +272,5 @@ await check('F1 damaged database recovers from the backup and tells the user', a
 await app.shot('3-recovered.png')
 await app.quit()
 
-console.log(results.join('\n'))
+console.log(`${results.filter((r) => r.startsWith('PASS')).length}/${results.length} passed`)
 fs.rmSync(dataDir, { recursive: true, force: true })

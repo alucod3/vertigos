@@ -4,7 +4,7 @@ import { IconButton } from '../components/ui.tsx'
 import { remove, restore, save, today, useRecords } from '../lib/data.ts'
 import { useOpenRequest } from '../lib/open.ts'
 import { useStore } from '../state/store.tsx'
-import type { InboxItem } from '../../electron/entities.ts'
+import type { InboxItem } from '../lib/entities.ts'
 import { ago, copyToClipboard, DataGate, errMsg } from './common.tsx'
 
 /** Everything captured lands here; each item becomes a task, a note, or goes away. */

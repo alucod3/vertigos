@@ -21,9 +21,9 @@ import { requestOpen } from './lib/open.ts'
 import { errMsg, useShowWidget } from './widgets/common.tsx'
 import { applyRun } from './widgets/routine-logic.ts'
 import { useRecords } from './lib/data.ts'
-import type { Entity } from '../electron/entities.ts'
+import type { Entity } from './lib/entities.ts'
 import { formatNumber, parse } from './lib/calc.ts'
-import { Calculator } from 'lucide-react'
+import { Calculator, Minus, Square } from 'lucide-react'
 import { CheckSquare, FileText, FolderKanban, Inbox, Lightbulb, Rocket, Workflow, Zap } from 'lucide-react'
 
 const ICONS: Record<string, LucideIcon> = WS_ICONS
@@ -148,7 +148,7 @@ export default function App() {
 
   return (
     <Shell>
-      <header className="drag flex h-10 shrink-0 items-center gap-1 pl-3" style={{ paddingRight: 'calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 0.5rem)' }}>
+      <header data-tauri-drag-region className={`flex h-10 shrink-0 items-center gap-1 pl-3 ${isDesktop ? 'pr-[8.25rem]' : 'pr-2'}`}>
         <span className="mr-2 text-[0.93rem] font-semibold tracking-tight">Vertig<span className="text-accent">OS</span></span>
         <button
           onClick={() => setPalette(true)}
@@ -156,7 +156,7 @@ export default function App() {
         >
           <CmdIcon size={13} /> <span className="flex-1 truncate text-left">Comandos</span> <Kbd>Ctrl K</Kbd>
         </button>
-        <div className="flex-1" />
+        <div data-tauri-drag-region className="flex-1 self-stretch" />
         <div className="no-drag flex items-center gap-0.5">
           <IconButton label="Adicionar widget (Ctrl+Shift+A)" onClick={() => setAdding(true)}><Plus size={17} /></IconButton>
           <LayoutLock />
@@ -291,10 +291,24 @@ function SaveIndicator() {
   )
 }
 
+/** Minimize, maximize and close: the window has no Windows frame. */
+function WindowControls() {
+  const btn = 'flex h-10 w-11 items-center justify-center text-muted transition-colors hover:bg-s2 hover:text-fg focus-visible:outline-none focus-visible:bg-s2'
+  return (
+    <div className="fixed right-0 top-0 z-40 flex">
+      <button aria-label="Minimizar" title="Minimizar" className={btn} onClick={() => api.window.minimize()}><Minus size={15} /></button>
+      <button aria-label="Maximizar ou restaurar" title="Maximizar" className={btn} onClick={() => api.window.toggleMaximize()}><Square size={12} /></button>
+      <button aria-label="Fechar" title="Fechar" className={`${btn} hover:bg-danger! hover:text-white!`} onClick={() => api.window.close()}><X size={16} /></button>
+    </div>
+  )
+}
+
 function Shell({ children }: { children: React.ReactNode }) {
-  const { toasts, dismiss } = useStore()
+  const { state, toasts, dismiss } = useStore()
   return (
     <div className="flex h-full flex-col">
+      {isDesktop && !state.onboarded && <div data-tauri-drag-region className="fixed inset-x-0 top-0 z-30 h-10" />}
+      {isDesktop && <WindowControls />}
       {children}
       <div aria-live="polite" className="pointer-events-none fixed bottom-10 right-3 z-50 flex max-w-sm flex-col items-end gap-2">
         {toasts.map((t) => (
