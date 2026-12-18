@@ -143,7 +143,9 @@ await check('B2 Ctrl+Enter creates a task due today', async () => {
   assert.equal(JSON.parse(row.data).due, `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`)
 })
 await check('B3 global capture window saves and the main window updates live', async () => {
-  const key = await app.evaluate(`window.vertigos.capture.getShortcut()`)
+  let key = await app.evaluate(`window.vertigos.capture.getShortcut()`)
+  // Another program (e.g. an installed VertigOS left open) can hold the default key: switching keys must still work.
+  if (!key.registered) key = await app.evaluate(`window.vertigos.capture.setShortcut('Ctrl+Alt+Shift+F8')`)
   assert.equal(key.registered, true, `global shortcut not registered: ${key.error}`)
   await app.evaluate(`window.vertigos.capture.show()`)
   let target
