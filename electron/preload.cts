@@ -76,5 +76,6 @@ contextBridge.exposeInMainWorld('vertigos', {
     rate: (from: string, to: string) => ipcRenderer.invoke('info:rate', from, to),
     stats: () => ipcRenderer.invoke('system:stats'),
   },
+  messenger: { logout: (service: string) => ipcRenderer.invoke('messenger:logout', service) },
   platform: process.platform,
 })

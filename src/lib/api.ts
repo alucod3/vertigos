@@ -99,6 +99,8 @@ type Bridge = {
     rate(from: string, to: string): Promise<{ rate: number; date: string }>
     stats(): Promise<SystemStats>
   }
+  /** Asks in a system dialog, then clears that service's saved session. False when cancelled. */
+  messenger: { logout(service: 'whatsapp' | 'telegram'): Promise<boolean> }
   platform: string
 }
 
@@ -200,6 +202,7 @@ const browserBridge: Bridge = {
     async setLogin() { throw new Error('Só no app desktop.') },
   },
   // Browser preview: no local files; links open in a tab.
+  messenger: { async logout() { return false } },
   calendar: {
     async list() { return [] },
     async add() { throw new Error('Disponível no app desktop.') },

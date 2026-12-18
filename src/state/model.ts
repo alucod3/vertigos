@@ -3,7 +3,7 @@
 export const STATE_VERSION = 1
 
 export type WidgetSize = 'sm' | 'md' | 'lg' | 'xl' | 'fill'
-export type WidgetType = 'clock' | 'scratchpad' | 'timer' | 'capture' | 'inbox' | 'tasks' | 'projects' | 'notes' | 'quickaccess' | 'creativehub' | 'media' | 'routines' | 'review' | 'agenda' | 'weather' | 'system'
+export type WidgetType = 'clock' | 'scratchpad' | 'timer' | 'capture' | 'inbox' | 'tasks' | 'projects' | 'notes' | 'quickaccess' | 'creativehub' | 'media' | 'routines' | 'review' | 'agenda' | 'weather' | 'system' | 'whatsapp' | 'telegram'
 
 export type WidgetInstance = {
   id: string
@@ -172,6 +172,7 @@ export type Action =
   | { type: 'workspace/activate'; id: string }
   | { type: 'workspace/create'; name: string; id?: string }
   | { type: 'workspace/rename'; id: string; name: string }
+  | { type: 'workspace/icon'; id: string; icon: string }
   | { type: 'workspace/delete'; id: string }
   | { type: 'widget/add'; widget: WidgetInstance; workspaceId?: string }
   | { type: 'widget/update'; id: string; patch: Partial<Omit<WidgetInstance, 'id' | 'settings'>> }
@@ -211,6 +212,8 @@ export function reduce(s: AppState, a: Action): AppState {
     }
     case 'workspace/rename':
       return a.name.trim() ? { ...s, workspaces: s.workspaces.map((w) => (w.id === a.id ? { ...w, name: a.name.trim() } : w)) } : s
+    case 'workspace/icon':
+      return { ...s, workspaces: s.workspaces.map((w) => (w.id === a.id ? { ...w, icon: a.icon } : w)) }
     case 'workspace/delete': {
       const target = s.workspaces.find((w) => w.id === a.id)
       if (!target || target.builtin) return s // built-in workspaces cannot be deleted

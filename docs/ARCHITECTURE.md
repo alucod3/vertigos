@@ -97,6 +97,12 @@ scripts/smoke.mjs  teste ponta a ponta do app desktop real via DevTools Protocol
 - Tarefas: campos `repeat` e `spentMin`. Concluir uma recorrente cria a próxima (desfazer remove). Bloco de foco concluído soma 25 min na tarefa, inclusive se terminou com o app fechado.
 - Calculadora da paleta: parser próprio (`src/lib/calc.ts`), sem eval.
 
+## Mensageiros (0.2)
+
+- WhatsApp Web e Telegram Web em `<webview>` com partições próprias (`persist:whatsapp`, `persist:telegram`): só o host oficial carrega e navega; links vão para o navegador. Permissões: notificações, áudio (mensagens de voz), cópia. User agent de Chrome (o WhatsApp recusa o do Electron).
+- `MessengerHost` mantém o webview fora dos workspaces e o posiciona sobre o espaço do widget a cada quadro; fora da tela fica invisível mas rodando (notificações e não lidas pelo título da página).
+- Sair da conta: confirmação do sistema e limpeza só daquela sessão.
+
 ## Segurança
 
 `contextIsolation`, `sandbox`, `nodeIntegration: false`; preload expõe uma API pequena (estado, `db`, `shortcuts`, `capture`, monitores, link externo, copiar texto); todo IPC confere a origem do frame e valida o payload (objeto versionado, máx. 5 MB; links só http/https); navegação para fora do app bloqueada; `window.open` vira navegador externo; CSP `script-src 'self'` no build; instância única.

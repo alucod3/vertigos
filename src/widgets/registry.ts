@@ -1,5 +1,5 @@
 import { lazy, type ComponentType, type LazyExoticComponent } from 'react'
-import { CalendarDays, CloudSun, ClipboardCheck, Cpu, CheckSquare, Clock, FileText, FolderKanban, Inbox, Lightbulb, NotebookPen, Play, Rocket, Workflow, Timer, Zap, type LucideIcon } from 'lucide-react'
+import { MessageCircle, Send, CalendarDays, CloudSun, ClipboardCheck, Cpu, CheckSquare, Clock, FileText, FolderKanban, Inbox, Lightbulb, NotebookPen, Play, Rocket, Workflow, Timer, Zap, type LucideIcon } from 'lucide-react'
 import type { WidgetInstance, WidgetSize, WidgetType } from '../state/model.ts'
 
 export type WidgetProps = {
@@ -12,7 +12,7 @@ export type WidgetDef = {
   name: string
   description: string
   icon: LucideIcon
-  category: 'Essenciais' | 'Produtividade' | 'Criação' | 'Mídia' | 'Automação' | 'Toolbox'
+  category: 'Essenciais' | 'Produtividade' | 'Comunicação' | 'Criação' | 'Mídia' | 'Automação' | 'Toolbox'
   duplicable: boolean
   size: WidgetSize
   span: 1 | 2
@@ -62,6 +62,16 @@ export const WIDGETS: WidgetDef[] = [
     type: 'notes', name: 'Notas', description: 'Notas salvas automaticamente, com fixar, filtro e versões anteriores.', icon: FileText,
     category: 'Produtividade', duplicable: false, size: 'fill', span: 1,
     Component: lazy(() => import('./NotesWidget.tsx')),
+  },
+  {
+    type: 'whatsapp', name: 'WhatsApp', description: 'O WhatsApp Web oficial dentro do VertigOS, com notificações e contador de não lidas mesmo em outro workspace.', icon: MessageCircle,
+    category: 'Comunicação', duplicable: false, size: 'xl', span: 2,
+    Component: lazy(() => import('./MessengerWidget.tsx')),
+  },
+  {
+    type: 'telegram', name: 'Telegram', description: 'O Telegram Web oficial dentro do VertigOS, com notificações e contador de não lidas mesmo em outro workspace.', icon: Send,
+    category: 'Comunicação', duplicable: false, size: 'xl', span: 2,
+    Component: lazy(() => import('./MessengerWidget.tsx')),
   },
   {
     type: 'creativehub', name: 'Creative Hub', description: 'Swipe file pessoal: hooks, headlines, ângulos, VSLs, copy e referências, com busca, tags e cópia rápida. Pode ter um por categoria.', icon: Lightbulb,

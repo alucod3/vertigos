@@ -1,5 +1,7 @@
 import { Briefcase, Command as CmdIcon, Home, LayoutGrid, Layers, Play, Plus, Search, Settings, Sparkles, Timer as TimerIcon, X, type LucideIcon } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createFrom, quickCommands, WS_ICONS } from './components/palette-pages.tsx'
+import { MessengerHost, SERVICES, useUnread, type Service } from './components/MessengerHost.tsx'
 import { AddWidgetDialog, addWidgetOfType, revealWidget } from './components/AddWidgetDialog.tsx'
 import { CommandPalette, type Command } from './components/CommandPalette.tsx'
 import { Onboarding } from './components/Onboarding.tsx'
@@ -21,7 +23,7 @@ import { formatNumber, parse } from './lib/calc.ts'
 import { Calculator } from 'lucide-react'
 import { CheckSquare, FileText, FolderKanban, Inbox, Lightbulb, Rocket, Workflow, Zap } from 'lucide-react'
 
-const ICONS: Record<string, LucideIcon> = { home: Home, briefcase: Briefcase, sparkles: Sparkles, search: Search, play: Play, layout: LayoutGrid }
+const ICONS: Record<string, LucideIcon> = WS_ICONS
 
 export default function App() {
   const { state, dispatch, undoable, status, loadInfo, toasts, dismiss, toast } = useStore()
@@ -76,7 +78,14 @@ export default function App() {
   // A routine started by its global hotkey: switch workspace and say what opened.
   useEffect(() => api.routines.onRan((r) => applyRun(r, dispatch, toast, state.workspaces.map((w) => w.id))), [dispatch, toast, state.workspaces])
 
+  // Palette pages read the latest state through this, so a page left open sees each change.
+  const stateRef = useRef(state)
+  stateRef.current = state
+  const ctx = useMemo(() => ({ get: () => stateRef.current, dispatch, undoable, toast }), [dispatch, undoable, toast])
+  const create = useCallback((q: string) => createFrom(ctx, q), [ctx])
+
   const commands = useMemo<Command[]>(() => [
+    ...quickCommands(ctx),
     ...(isDesktop ? (routines ?? []).map((r) => ({
       id: `run-${r.id}`, group: 'Automações', label: `Executar rotina: ${r.name}`, keywords: 'run executar automação rotina abrir', icon: <Workflow size={15} />,
       run: () => { api.routines.run(r.id).then((res) => applyRun(res, dispatch, toast, state.workspaces.map((w) => w.id)), (e) => toast(errMsg(e))) },
@@ -94,7 +103,7 @@ export default function App() {
     { id: 'data', group: 'Sistema', label: 'Dados e atalhos de teclado', keywords: 'shortcuts keyboard data storage backup', icon: <Settings size={15} />, run: () => setSystem('data') },
     ...(isDesktop ? [{ id: 'capture', group: 'Captura', label: 'Abrir caixa de captura rápida', keywords: 'capture quick inbox anotar ideia', icon: <Zap size={15} />, run: () => { api.capture.show() } }] : []),
     { id: 'inbox', group: 'Captura', label: 'Ver Caixa de entrada', keywords: 'inbox capturas', icon: <Inbox size={15} />, run: () => show('inbox') },
-  ], [state.workspaces, state.layouts, ws.name, dispatch, undoable, show, routines, toast])
+  ], [state.workspaces, state.layouts, ws.name, dispatch, undoable, show, routines, toast, ctx])
 
   // New widgets go to their own workspace for users whose layout predates them.
   const openNew = (type: 'creativehub' | 'media' | 'routines' | 'review' | 'agenda', wsId: string) => {
@@ -193,7 +202,7 @@ export default function App() {
       {state.newsSeen < NEWS_LEVEL && (
         <div role="status" className="flex items-center gap-3 border-b border-line bg-s1 px-4 py-2 text-sm">
           <p className="flex-1 text-muted">
-            <span className="font-medium text-fg">Novidades:</span> Revisão do dia; Agenda com o Google Agenda; Clima; Monitor do sistema; tarefas que se repetem; Pomodoro ligado à tarefa (pausa a mídia e soma o tempo); calculadora e conversor no Ctrl+K
+            <span className="font-medium text-fg">Novidades:</span> WhatsApp e Telegram dentro do app; Ctrl+K cria widgets, workspaces, tarefas e notas direto do que você digita; Revisão do dia; Agenda com o Google Agenda; Clima; Monitor do sistema; tarefas que se repetem; Pomodoro ligado à tarefa (pausa a mídia e soma o tempo); calculadora e conversor no Ctrl+K
             {state.newsSeen < 5 && "; Automações com atalho global e iniciar com o Windows"}
             {state.newsSeen < 4 && "; Media Center: YouTube, Twitch, podcasts, lives e arquivos locais"}
             {state.newsSeen < 3 && "; Creative Hub, seu swipe file"}
@@ -211,14 +220,16 @@ export default function App() {
       )}
 
       <WorkspaceView key={ws.id} ws={ws} onAddWidget={() => setAdding(true)} />
+      <MessengerHost />
 
       <footer className="flex h-7 shrink-0 items-center gap-3 border-t border-line px-3 text-xs text-faint">
         <SaveIndicator />
+        <UnreadChips onOpen={(s) => show(s)} />
         <BackgroundTimers />
         <span className="truncate">{ws.name}{layout ? ` · ${layout.name}` : ''} · {visibleCount} {visibleCount === 1 ? 'widget' : 'widgets'}</span>
       </footer>
 
-      <CommandPalette open={palette} onClose={() => setPalette(false)} commands={commands} search={search} />
+      <CommandPalette open={palette} onClose={() => setPalette(false)} commands={commands} search={search} create={create} />
       <AddWidgetDialog open={adding} onClose={() => setAdding(false)} />
       <SystemDrawer tab={system} onTab={setSystem} onClose={() => setSystem(null)} />
     </Shell>
@@ -314,4 +325,12 @@ async function calculate(q: string): Promise<Command[]> {
   } catch (e) {
     return [{ id: 'calc', group: 'Câmbio', label: `Sem cotação: ${errMsg(e)}`, icon, run: () => {} }]
   }
+}
+
+/** Unread WhatsApp/Telegram messages, visible from any workspace. Click to go there. */
+function UnreadChips({ onOpen }: { onOpen: (s: Service) => void }) {
+  const unread = useUnread()
+  return <>{[...unread].filter(([, n]) => n > 0).map(([s, n]) => (
+    <button key={s} onClick={() => onOpen(s)} className="rounded bg-accent/15 px-1.5 text-accent hover:bg-accent/25">{SERVICES[s].name} {n}</button>
+  ))}</>
 }

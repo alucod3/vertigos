@@ -12,13 +12,14 @@ Tudo fica no seu computador, num banco SQLite local, com backup diário.
 - **Revisão do dia**: agenda de hoje, caixa de entrada para triar, atrasadas para remarcar, o que vence hoje e amanhã.
 - **Agenda**: compromissos do Google Agenda (ou Outlook/iCloud) pelo endereço secreto iCal, somente leitura, com eventos que se repetem.
 - **Foco**: o Pomodoro escolhe a tarefa, pausa a mídia ao começar e soma o tempo focado na tarefa.
+- **WhatsApp e Telegram**: os clientes web oficiais dentro do app (login por QR code), cada um em sessão isolada, com notificações e contador de não lidas mesmo em outro workspace.
 - **Clima** (Open-Meteo) e **Monitor do sistema** (CPU, memória, discos, rede).
 - **Notas** com salvamento automático, fixar e versões anteriores.
 - **Quick Access**: atalhos para programas, pastas, arquivos e sites, com verificação de atalhos quebrados.
 - **Creative Hub**: hooks, headlines, ângulos, criativos, VSLs, copy, storytelling, referências e ideias, com busca instantânea, tags, favoritos e cópia em um clique.
 - **Media Center**: YouTube, Twitch, Spotify, lives e arquivos locais tocando dentro do app; assistir depois, favoritos, histórico, modo compacto/expandido e janela independente.
 - **Automações**: rotinas que abrem programas, pastas, arquivos, sites e scripts autorizados de uma vez, com atalho global opcional.
-- **Busca global** (`Ctrl+K`) em tudo, sem acentos, com calculadora, conversor de unidades e câmbio (`2+3*4`, `10 km em milhas`, `100 usd em brl`).
+- **Ctrl+K**: adicionar vários widgets de uma vez, criar e organizar workspaces (renomear, ícone, layouts, excluir), criar tarefa, nota ou workspace direto do texto digitado; busca global sem acentos, com calculadora, conversor de unidades e câmbio (`2+3*4`, `10 km em milhas`, `100 usd em brl`).
 - **Estabilidade**: backup diário (7 dias), backup manual e restauração, recuperação automática de banco danificado, diagnóstico e log de erros, iniciar com o Windows.
 
 ## Instalar

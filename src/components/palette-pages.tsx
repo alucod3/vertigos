@@ -1,0 +1,137 @@
+import { Briefcase, Check, CheckSquare, Eye, FileText, Home, Inbox, LayoutGrid, Layers, Palette, Pencil, Play, Plus, Search, Sparkles, Trash2, type LucideIcon } from 'lucide-react'
+import { save, today } from '../lib/data.ts'
+import { activeWorkspace, widget, type AppState } from '../state/model.ts'
+import type { useStore } from '../state/store.tsx'
+import { WIDGETS } from '../widgets/registry.ts'
+import { errMsg } from '../widgets/common.tsx'
+import { revealWidget } from './AddWidgetDialog.tsx'
+import type { Command, Page } from './CommandPalette.tsx'
+
+export const WS_ICONS: Record<string, LucideIcon> = { home: Home, briefcase: Briefcase, sparkles: Sparkles, search: Search, play: Play, layout: LayoutGrid }
+const ICON_NAMES: Record<string, string> = { home: 'Casa', briefcase: 'Trabalho', sparkles: 'Criação', search: 'Pesquisa', play: 'Mídia', layout: 'Grade' }
+
+type Store = ReturnType<typeof useStore>
+/** Pages read the state through get(), so a page that stays open (adding several widgets) always shows the latest. */
+type Ctx = { get: () => AppState; dispatch: Store['dispatch']; undoable: Store['undoable']; toast: Store['toast'] }
+
+const quote = (t: string) => `“${t.length > 40 ? t.slice(0, 40) + '…' : t}”`
+
+/** wsName: right after creating a workspace the state has not caught up yet, so the caller names it. */
+export function widgetsPage({ get, dispatch }: Ctx, wsName = activeWorkspace(get()).name): Page {
+  return {
+    title: `Widgets em ${wsName}`,
+    commands: () => {
+      const ws = activeWorkspace(get())
+      return WIDGETS.map((d): Command => {
+        const mine = ws.widgets.filter((w) => w.type === d.type)
+        const hidden = mine.find((w) => w.hidden)
+        const shown = mine.find((w) => !w.hidden)
+        const base = { id: `w-${d.type}`, group: d.category, keywords: `${d.description} ${d.type}`, icon: <d.icon size={15} /> }
+        if (hidden && !shown) return { ...base, label: `Mostrar ${d.name}`, hint: 'oculto', keepOpen: true, run: () => dispatch({ type: 'widget/update', id: hidden.id, patch: { hidden: false } }) }
+        if (shown && !d.duplicable) return { ...base, label: d.name, hint: '✓ já está aqui · Enter mostra', run: () => revealWidget(shown.id) }
+        return {
+          ...base, label: d.name, hint: shown ? '✓ adicionado · Enter adiciona outro' : d.description.split(/[.:]/)[0].slice(0, 38), keepOpen: true,
+          run: () => { const w = widget(d.type, { size: d.size, span: d.span }); dispatch({ type: 'widget/add', widget: w }); revealWidget(w.id) },
+        }
+      })
+    },
+  }
+}
+
+export function newWorkspacePage(ctx: Ctx): Page {
+  return {
+    title: 'Novo workspace',
+    prompt: {
+      placeholder: 'Nome do workspace (ex.: Estudos, Cliente X)',
+      action: (t) => `Criar workspace ${quote(t)} e escolher widgets`,
+      submit: (t) => { ctx.dispatch({ type: 'workspace/create', name: t }); return widgetsPage(ctx, t) },
+    },
+  }
+}
+
+function workspacePage(ctx: Ctx): Page {
+  const { get, dispatch, undoable } = ctx
+  return {
+    title: activeWorkspace(get()).name,
+    commands: () => {
+      const s = get()
+      const ws = activeWorkspace(s)
+      const g = 'Este workspace'
+      return [
+        { id: 'ws-add', group: g, label: 'Adicionar widgets…', icon: <Plus size={15} />, page: () => widgetsPage(ctx) },
+        {
+          id: 'ws-rename', group: g, label: 'Renomear…', icon: <Pencil size={15} />, page: (): Page => ({
+            title: 'Renomear', prompt: { placeholder: 'Novo nome', initial: ws.name, action: (t) => `Renomear para ${quote(t)}`, submit: (t) => { dispatch({ type: 'workspace/rename', id: ws.id, name: t }) } },
+          }),
+        },
+        {
+          id: 'ws-icon', group: g, label: 'Trocar ícone…', icon: <Palette size={15} />, page: (): Page => ({
+            title: 'Ícone',
+            commands: () => Object.entries(WS_ICONS).map(([k, I]) => ({
+              id: `icon-${k}`, group: 'Ícone', label: ICON_NAMES[k], icon: <I size={15} />, hint: activeWorkspace(get()).icon === k ? '✓ atual' : undefined,
+              run: () => dispatch({ type: 'workspace/icon', id: ws.id, icon: k }),
+            })),
+          }),
+        },
+        ...(ws.widgets.some((w) => w.hidden) ? [{
+          id: 'ws-hidden', group: g, label: `Mostrar widgets ocultos (${ws.widgets.filter((w) => w.hidden).length})`, icon: <Eye size={15} />,
+          run: () => ws.widgets.filter((w) => w.hidden).forEach((w) => dispatch({ type: 'widget/update', id: w.id, patch: { hidden: false } })),
+        }] : []),
+        {
+          id: 'ws-save-layout', group: 'Layouts', label: 'Salvar como layout…', icon: <Layers size={15} />, page: (): Page => ({
+            title: 'Salvar layout', prompt: { placeholder: 'Nome do layout', initial: ws.name, action: (t) => `Salvar layout ${quote(t)}`, submit: (t) => { dispatch({ type: 'layout/save', name: t }) } },
+          }),
+        },
+        ...s.layouts.map((l) => ({
+          id: `ws-lay-${l.id}`, group: 'Layouts', label: `Aplicar "${l.name}"`, icon: <Layers size={15} />, hint: `${l.widgets.length} widgets`,
+          run: () => undoable({ type: 'layout/apply', id: l.id }, `"${l.name}" aplicado em ${ws.name}.`),
+        })),
+        ...(ws.builtin ? [] : [{
+          id: 'ws-delete', group: 'Excluir', label: 'Excluir workspace…', icon: <Trash2 size={15} className="text-danger" />, page: (): Page => ({
+            title: 'Excluir',
+            commands: () => [
+              { id: 'del-no', group: `Excluir "${ws.name}" e seus ${ws.widgets.length} widgets?`, label: 'Cancelar', icon: <Check size={15} />, run: () => {} },
+              { id: 'del-yes', group: `Excluir "${ws.name}" e seus ${ws.widgets.length} widgets?`, label: `Sim, excluir "${ws.name}"`, hint: 'tarefas e notas continuam salvas', icon: <Trash2 size={15} className="text-danger" />, run: () => undoable({ type: 'workspace/delete', id: ws.id }, `Workspace "${ws.name}" excluído.`) },
+            ],
+          }),
+        }]),
+      ]
+    },
+  }
+}
+
+async function make(ctx: Ctx, what: 'tasks' | 'notes' | 'inbox', text: string) {
+  try {
+    if (what === 'tasks') await save('tasks', { title: text, due: today() })
+    else if (what === 'notes') await save('notes', { title: text })
+    else await save('inbox', { text })
+    ctx.toast(what === 'tasks' ? `Tarefa para hoje: ${text}` : what === 'notes' ? `Nota criada: ${text}` : 'Na Caixa de entrada')
+  } catch (e) { ctx.toast(`Não salvou: ${errMsg(e)}`) }
+}
+
+const promptMake = (ctx: Ctx, what: 'tasks' | 'notes' | 'inbox', title: string, placeholder: string, verb: string): Page => ({
+  title, prompt: { placeholder, action: (t) => `${verb} ${quote(t)}`, submit: (t) => { make(ctx, what, t) } },
+})
+
+/** Shown first in the palette: the everyday ways to create and arrange things. */
+export function quickCommands(ctx: Ctx): Command[] {
+  const g = 'Ações rápidas'
+  return [
+    { id: 'q-widget', group: g, label: 'Adicionar widget…', keywords: 'add novo widget bento modulo', icon: <Plus size={15} />, hint: 'Ctrl+Shift+A', page: () => widgetsPage(ctx) },
+    { id: 'q-ws', group: g, label: 'Novo workspace…', keywords: 'new create criar aba tab', icon: <LayoutGrid size={15} />, page: () => newWorkspacePage(ctx) },
+    { id: 'q-this', group: g, label: `Organizar ${activeWorkspace(ctx.get()).name}…`, keywords: 'workspace renomear rename icone layout excluir delete ocultos', icon: <Pencil size={15} />, page: () => workspacePage(ctx) },
+    { id: 'q-task', group: g, label: 'Nova tarefa…', keywords: 'task todo criar', icon: <CheckSquare size={15} />, page: () => promptMake(ctx, 'tasks', 'Nova tarefa', 'O que precisa ser feito? (vai para hoje)', 'Criar tarefa para hoje:') },
+    { id: 'q-note', group: g, label: 'Nova nota…', keywords: 'note criar', icon: <FileText size={15} />, page: () => promptMake(ctx, 'notes', 'Nova nota', 'Título da nota', 'Criar nota:') },
+  ]
+}
+
+/** What can be made from the text typed in the search box. */
+export function createFrom(ctx: Ctx, text: string): Command[] {
+  const g = `Criar com ${quote(text)}`
+  return [
+    { id: 'c-inbox', group: g, label: 'Enviar para a Caixa de entrada', icon: <Inbox size={15} />, run: () => { make(ctx, 'inbox', text) } },
+    { id: 'c-task', group: g, label: 'Criar tarefa para hoje', icon: <CheckSquare size={15} />, run: () => { make(ctx, 'tasks', text) } },
+    { id: 'c-note', group: g, label: 'Criar nota', icon: <FileText size={15} />, run: () => { make(ctx, 'notes', text) } },
+    { id: 'c-ws', group: g, label: 'Criar workspace com esse nome', icon: <LayoutGrid size={15} />, page: () => { ctx.dispatch({ type: 'workspace/create', name: text }); return widgetsPage(ctx, text) } },
+  ]
+}

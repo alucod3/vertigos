@@ -60,13 +60,22 @@ const webPreferences = { preload: path.join(here, 'preload.cjs'), contextIsolati
 // marks the page hidden and Chromium then throttles/pauses media.
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion')
 
+// WhatsApp and Telegram: their official web apps, each in its own persistent session (the QR login stays), and
+// nothing but that site may load or navigate there. Links go to the browser.
+const MESSENGERS: Record<string, RegExp> = {
+  'persist:whatsapp': /^https:\/\/web\.whatsapp\.com\//,
+  'persist:telegram': /^https:\/\/web\.telegram\.org\//,
+}
+const messengerRule = (c: Electron.WebContents) => Object.entries(MESSENGERS).find(([p]) => session.fromPartition(p) === c.session)?.[1]
+
 // The media player inside the widget is a <webview>. Whatever the page asks for, it gets no preload, no Node,
 // its own session (site logins stay apart from the app) and only http(s) or local media.
 app.on('web-contents-created', (_, contents) => {
   contents.on('will-attach-webview', (e, prefs, params) => {
     delete prefs.preload
     Object.assign(prefs, { nodeIntegration: false, contextIsolation: true, sandbox: true, autoplayPolicy: 'no-user-gesture-required', backgroundThrottling: false })
-    if (params.partition !== 'persist:media' || !/^(https|vmedia):/i.test(params.src)) e.preventDefault()
+    const ok = params.partition === 'persist:media' ? /^(https|vmedia):/i.test(params.src) : MESSENGERS[params.partition]?.test(params.src)
+    if (!ok) e.preventDefault()
   })
   // A crashed page is reloaded instead of leaving a blank window; data is already on disk.
   contents.on('render-process-gone', (_, d) => {
@@ -78,7 +87,12 @@ app.on('web-contents-created', (_, contents) => {
       if (/^https?:\/\//i.test(url)) shell.openExternal(url)
       return { action: 'deny' }
     })
-    contents.on('will-navigate', (e, u) => { if (!/^(https?|vmedia):/i.test(u)) e.preventDefault() })
+    contents.on('will-navigate', (e, u) => {
+      const rule = messengerRule(contents)
+      if (rule ? rule.test(u) : /^(https?|vmedia):/i.test(u)) return
+      e.preventDefault()
+      if (rule && /^https?:\/\//i.test(u)) shell.openExternal(u)
+    })
   }
 })
 
@@ -337,7 +351,25 @@ const saveAppState = (state: unknown) => {
   return { ok: true as const, savedAt: Date.now() }
 }
 
+// Toasts on Windows (messenger notifications) need the same id as the installer's shortcut.
+if (process.platform === 'win32') app.setAppUserModelId('app.vertigos.desktop')
+
+/** WhatsApp Web refuses browsers it doesn't know: present the Chrome that Electron really is. Notifications, audio for voice notes and copying are allowed; nothing else. */
+function setupMessengers() {
+  const ua = `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${process.versions.chrome} Safari/537.36`
+  for (const partition of Object.keys(MESSENGERS)) {
+    const ses = session.fromPartition(partition)
+    ses.setUserAgent(ua)
+    const allowed = (permission: string, details: { mediaTypes?: string[] }) =>
+      permission === 'notifications' || permission === 'clipboard-sanitized-write' || permission === 'fullscreen' ||
+      (permission === 'media' && !!details.mediaTypes?.length && details.mediaTypes.every((t) => t === 'audio'))
+    ses.setPermissionRequestHandler((_, permission, cb, details) => cb(allowed(permission, details as { mediaTypes?: string[] })))
+    ses.setPermissionCheckHandler((_, permission) => permission === 'notifications' || permission === 'clipboard-sanitized-write')
+  }
+}
+
 app.whenReady().then(() => {
+  setupMessengers()
   const dir = app.getPath('userData')
   fs.mkdirSync(path.join(dir, 'logs'), { recursive: true })
   logFile = path.join(dir, 'logs', 'vertigos.log')
@@ -501,6 +533,21 @@ app.whenReady().then(() => {
   })
   // Focus sessions: pause whatever plays in the media session (widget players and the pop-out window). Fixed code, no input.
   registerInfo(ipcMain, trusted, db)
+  // Signing out of WhatsApp/Telegram on this computer: wipes that session only, after a system confirmation.
+  ipcMain.handle('messenger:logout', async (e, service: unknown) => {
+    trusted(e)
+    const partition = `persist:${service}`
+    if (!MESSENGERS[partition]) throw new Error('Serviço desconhecido.')
+    const name = service === 'whatsapp' ? 'WhatsApp' : 'Telegram'
+    const parent = BrowserWindow.fromWebContents(e.sender)!
+    const { response } = await dialog.showMessageBox(parent, {
+      type: 'warning', buttons: [`Sair do ${name}`, 'Cancelar'], defaultId: 1, cancelId: 1, noLink: true,
+      message: `Sair do ${name} neste computador?`, detail: 'Apaga a sessão salva aqui. Para entrar de novo, leia o QR code com o celular. Suas conversas continuam no celular.',
+    })
+    if (response !== 0) return false
+    await session.fromPartition(partition).clearStorageData()
+    return true
+  })
   ipcMain.handle('media:pauseAll', async (e) => {
     trusted(e)
     const players = webContents.getAllWebContents().filter((wc) => !wc.isDestroyed() && wc.session === mediaSession)
