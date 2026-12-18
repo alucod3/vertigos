@@ -1,0 +1,44 @@
+# VertigOS
+
+Ambiente de trabalho pessoal para monitor vertical. Um app desktop (Windows) com workspaces e widgets: captura rápida, caixa de entrada, tarefas, projetos, notas, Quick Access, Creative Hub (swipe file), Media Center e automações.
+
+Tudo fica no seu computador, num banco SQLite local, com backup diário.
+
+## O que tem
+
+- **Workspaces e widgets**: Home, Work, Creative, Research, Media e os que você criar. Widgets redimensionáveis, reordenáveis, com layouts salvos. Escolha em qual monitor o app fica.
+- **Captura rápida** de qualquer programa (`Ctrl+Shift+Espaço`): vai para a Caixa de entrada, ou vira tarefa com `Ctrl+Enter`.
+- **Tarefas e projetos**: filtros Hoje/Próximas/Abertas, prioridades, checklist, links e tarefas por projeto.
+- **Notas** com salvamento automático, fixar e versões anteriores.
+- **Quick Access**: atalhos para programas, pastas, arquivos e sites, com verificação de atalhos quebrados.
+- **Creative Hub**: hooks, headlines, ângulos, criativos, VSLs, copy, storytelling, referências e ideias, com busca instantânea, tags, favoritos e cópia em um clique.
+- **Media Center**: YouTube, Twitch, Spotify, lives e arquivos locais tocando dentro do app; assistir depois, favoritos, histórico, modo compacto/expandido e janela independente.
+- **Automações**: rotinas que abrem programas, pastas, arquivos, sites e scripts autorizados de uma vez, com atalho global opcional.
+- **Busca global** (`Ctrl+K`) em tudo, sem acentos.
+- **Estabilidade**: backup diário (7 dias), backup manual e restauração, recuperação automática de banco danificado, diagnóstico e log de erros, iniciar com o Windows.
+
+## Instalar
+
+Baixe o instalador em **Releases** (`VertigOS Setup x.y.z.exe`) e execute. O instalador não é assinado digitalmente, então o Windows SmartScreen pode avisar na primeira vez ("Mais informações" → "Executar assim mesmo").
+
+Seus dados ficam em `%APPDATA%\vertigos` (`vertigos.db`, `backups\`, `logs\`).
+
+## Desenvolver
+
+Requer Node.js 24+.
+
+```powershell
+npm install
+npm run dev        # app com recarga ao vivo
+npm test           # testes unitários
+npm start          # build e abre o app
+npm run dist       # gera o instalador em release\
+node scripts/smoke.mjs        # teste completo no app desktop real (usa uma pasta de dados temporária)
+node scripts/media-check.mjs  # reprodução de mídia no app real (precisa de internet)
+```
+
+Se `npm run dist` falhar com "could not open file" do NSIS, o caminho da pasta passou de 260 caracteres: rode a partir de uma pasta mais curta.
+
+## Segurança
+
+Renderer isolado (`contextIsolation`, `sandbox`, sem Node), preload com API mínima, todo IPC confere a origem e valida os dados, CSP no build. Caminhos e links são conferidos no processo principal; scripts só rodam com autorização explícita por arquivo; o player de mídia roda isolado em sessão própria. Detalhes em [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md); testes de usabilidade em [docs/USABILITY-AUDIT.md](docs/USABILITY-AUDIT.md).

@@ -1,0 +1,172 @@
+import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
+
+type BtnProps = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'ghost' | 'subtle' | 'danger' }
+
+export function Button({ variant = 'subtle', className = '', ...p }: BtnProps) {
+  const look = {
+    primary: 'bg-accent text-black/90 hover:brightness-110',
+    subtle: 'bg-s3 text-fg hover:bg-line-strong',
+    ghost: 'text-muted hover:bg-s3 hover:text-fg',
+    danger: 'bg-danger/15 text-danger hover:bg-danger/25',
+  }[variant]
+  return (
+    <button
+      {...p}
+      className={`inline-flex h-8 items-center justify-center gap-1.5 rounded-lg px-3 text-[0.93rem] font-medium transition-colors disabled:pointer-events-none disabled:opacity-40 ${look} ${className}`}
+    />
+  )
+}
+
+/** Icon-only button: the label is both the accessible name and the tooltip. */
+export function IconButton({ label, size = 'md', className = '', children, ...p }: BtnProps & { label: string; size?: 'sm' | 'md' }) {
+  return (
+    <button
+      {...p}
+      aria-label={label}
+      title={label}
+      className={`inline-flex shrink-0 items-center justify-center rounded-md text-muted transition-colors hover:bg-s3 hover:text-fg disabled:pointer-events-none disabled:opacity-40 ${size === 'sm' ? 'size-7' : 'size-8'} ${className}`}
+    >
+      {children}
+    </button>
+  )
+}
+
+export const Kbd = ({ children }: { children: ReactNode }) => (
+  <kbd className="rounded border border-line-strong bg-s2 px-1.5 py-px font-sans text-[0.75rem] text-muted">{children}</kbd>
+)
+
+export type MenuItem =
+  | { label: string; icon?: ReactNode; onSelect: () => void; danger?: boolean; checked?: boolean; hint?: string; disabled?: boolean }
+  | 'separator'
+  | { heading: string }
+
+/** Dropdown menu: arrow keys move, Enter selects, Esc or outside click closes and returns focus. */
+export function Menu({ trigger, items, label }: { trigger: ReactNode; items: MenuItem[]; label: string }) {
+  const [open, setOpen] = useState(false)
+  const [pos, setPos] = useState<React.CSSProperties>({})
+  const root = useRef<HTMLDivElement>(null)
+  const btn = useRef<HTMLButtonElement>(null)
+
+  const toggle = () => {
+    if (!open) {
+      // Fixed position so the menu escapes the widget's overflow clipping; opens upward when there is more room above.
+      const r = btn.current!.getBoundingClientRect()
+      const below = window.innerHeight - r.bottom
+      const right = window.innerWidth - r.right
+      setPos(below >= r.top || below > 320
+        ? { top: r.bottom + 4, right, maxHeight: below - 12 }
+        : { bottom: window.innerHeight - r.top + 4, right, maxHeight: r.top - 12 })
+    }
+    setOpen((o) => !o)
+  }
+
+  useEffect(() => {
+    if (!open) return
+    const first = root.current?.querySelector<HTMLElement>('[role^=menuitem]:not([disabled])')
+    first?.focus()
+    const onDown = (e: MouseEvent) => {
+      if (!root.current?.contains(e.target as Node)) setOpen(false)
+    }
+    const onScroll = (e: Event) => {
+      if (!root.current?.contains(e.target as Node)) setOpen(false)
+    }
+    const onResize = () => setOpen(false)
+    document.addEventListener('mousedown', onDown)
+    document.addEventListener('scroll', onScroll, true)
+    window.addEventListener('resize', onResize)
+    return () => {
+      document.removeEventListener('mousedown', onDown)
+      document.removeEventListener('scroll', onScroll, true)
+      window.removeEventListener('resize', onResize)
+    }
+  }, [open])
+
+  const close = () => {
+    setOpen(false)
+    btn.current?.focus()
+  }
+
+  const onKey = (e: React.KeyboardEvent) => {
+    const els = [...(root.current?.querySelectorAll<HTMLElement>('[role^=menuitem]:not([disabled])') ?? [])]
+    const i = els.indexOf(document.activeElement as HTMLElement)
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close() }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); els[(i + 1) % els.length]?.focus() }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); els[(i - 1 + els.length) % els.length]?.focus() }
+    else if (e.key === 'Tab') setOpen(false)
+  }
+
+  return (
+    <div ref={root} className="relative" onKeyDown={open ? onKey : undefined}>
+      <button
+        ref={btn}
+        aria-label={label}
+        title={label}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={toggle}
+        className="inline-flex size-7 items-center justify-center rounded-md text-muted transition-colors hover:bg-s3 hover:text-fg"
+      >
+        {trigger}
+      </button>
+      {open && (
+        <div role="menu" aria-label={label} style={pos} className="anim-in fixed z-40 min-w-56 overflow-y-auto whitespace-nowrap rounded-lg border border-line-strong bg-s2 p-1 shadow-xl shadow-black/40">
+          {items.map((it, i) =>
+            it === 'separator' ? (
+              <div key={i} className="my-1 h-px bg-line" />
+            ) : 'heading' in it ? (
+              <div key={i} className="px-2 pb-1 pt-1.5 text-[0.75rem] font-medium uppercase tracking-wide text-faint">{it.heading}</div>
+            ) : (
+              <button
+                key={i}
+                role={it.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
+                aria-checked={it.checked}
+                disabled={it.disabled}
+                onClick={() => { close(); it.onSelect() }}
+                className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[0.93rem] outline-none hover:bg-s3 focus:bg-s3 disabled:opacity-40 ${it.danger ? 'text-danger' : 'text-fg'}`}
+              >
+                <span className="flex size-4 items-center justify-center text-muted">{it.checked ? '✓' : it.icon}</span>
+                <span className="flex-1">{it.label}</span>
+                {it.hint && <span className="text-xs text-faint">{it.hint}</span>}
+              </button>
+            ),
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** Modal built on <dialog>: focus trap, Esc and inert background come from the browser. */
+export function Modal({ open, onClose, children, className = '', label }: { open: boolean; onClose: () => void; children: ReactNode; className?: string; label: string }) {
+  const ref = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    const d = ref.current
+    if (!d) return
+    if (open && !d.open) {
+      d.showModal()
+      // showModal focuses the first control; React autoFocus runs before it, so honour data-autofocus here.
+      d.querySelector<HTMLElement>("[data-autofocus]")?.focus()
+    }
+    if (!open && d.open) d.close()
+  }, [open])
+  return (
+    <dialog
+      ref={ref}
+      aria-label={label}
+      onClose={onClose}
+      onMouseDown={(e) => { if (e.target === ref.current) onClose() }}
+      className={`m-0 max-h-none max-w-none bg-transparent p-0 text-fg backdrop:bg-black/50 ${className}`}
+    >
+      {open && children}
+    </dialog>
+  )
+}
+
+export function TextInput(p: React.InputHTMLAttributes<HTMLInputElement>) {
+  return (
+    <input
+      {...p}
+      className={`h-8 w-full rounded-lg border border-line bg-s1 px-2.5 text-[0.93rem] placeholder:text-faint focus:border-accent focus:outline-none ${p.className ?? ''}`}
+    />
+  )
+}

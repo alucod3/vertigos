@@ -1,0 +1,207 @@
+import { describe, ENTITY_NAMES, fold, sanitize, searchText, type Entity, type NoteVersion, type SearchHit } from '../../electron/entities.ts'
+
+export type DisplayInfo = {
+  id: number
+  label: string
+  width: number
+  height: number
+  scale: number
+  portrait: boolean
+  primary: boolean
+  current: boolean
+}
+
+export type LoadResult = { state: unknown; source: 'main' | 'backup' | 'fresh'; problem?: string; path?: string; migratedFrom?: string }
+export type Diagnostics = {
+  app: string; electron: string; chrome: string; node: string; sqlite: string; os: string; packaged: boolean
+  uptimeMin: number; memoryMB: number; processes: number
+  db: { counts: Record<string, number>; trash: number; integrity: string; schema: number; sizeBytes: number }
+  backups: number; lastBackup: string | null; dataDir: string; log: string[]
+}
+export type RoutineRun = { id: string; name: string; workspaceId?: string; results: { id: string; label: string; ok: boolean; error?: string }[] }
+export type CaptureShortcut = { accelerator: string; registered: boolean; error: string }
+type Rec = Record<string, unknown> & { id: string; createdAt: number; updatedAt: number }
+
+type Bridge = {
+  load(): Promise<LoadResult>
+  save(state: unknown): Promise<{ ok: true; savedAt: number }>
+  saveSync(state: unknown): { ok: boolean; error?: string }
+  db: {
+    list(entity: Entity): Promise<Rec[]>
+    upsert(entity: Entity, rec: unknown): Promise<Rec>
+    remove(entity: Entity, id: string): Promise<boolean>
+    restore(entity: Entity, id: string): Promise<Rec | null>
+    search(q: string): Promise<SearchHit[]>
+    history(noteId: string): Promise<NoteVersion[]>
+    onChanged(fn: (entity: Entity) => void): () => void
+  }
+  shortcuts: {
+    open(id: string): Promise<{ ok: boolean; error?: string }>
+    check(): Promise<Record<string, string | null>>
+    icon(id: string): Promise<string | null>
+    pick(kind: 'file' | 'folder' | 'app'): Promise<string | null>
+  }
+  capture: {
+    getShortcut(): Promise<CaptureShortcut>
+    setShortcut(accel: string): Promise<CaptureShortcut>
+    hide(): Promise<boolean>
+    show(): Promise<boolean>
+    onShown(fn: () => void): () => void
+  }
+  listDisplays(): Promise<DisplayInfo[]>
+  useDisplay(id: number): Promise<DisplayInfo[]>
+  openExternal(url: string): Promise<void>
+  copyText(text: string): Promise<void>
+  backups: {
+    list(): Promise<{ name: string; size: number; at: number }[]>
+    now(): Promise<string>
+    /** Asks for confirmation in a system dialog, then restarts the app. False when cancelled. */
+    restore(name: string): Promise<boolean>
+  }
+  diag: { info(): Promise<Diagnostics>; openFolder(): Promise<string>; log(msg: string): Promise<void> }
+  routines: {
+    run(id: string): Promise<RoutineRun>
+    /** Global hotkey status per routine id (error when it could not be registered). */
+    keys(): Promise<Record<string, { accelerator: string; error?: string }>>
+    /** A routine ran from its global hotkey. */
+    onRan(cb: (r: RoutineRun) => void): () => void
+  }
+  system: { getLogin(): Promise<boolean>; setLogin(on: boolean): Promise<boolean> }
+  media: {
+    /** Problem with a local file (missing, moved), or null. */
+    check(id: string): Promise<string | null>
+    openWindow(id: string, onTop: boolean, autoplay: boolean): Promise<void>
+    pickFile(): Promise<string | null>
+  }
+  platform: string
+}
+
+declare global {
+  interface Window { vertigos?: Bridge }
+}
+
+const KEY = 'vertigos.state'
+const DB_KEY = 'vertigos.db'
+
+// shortcut: plain-browser fallback (localStorage) so the UI can be previewed with `vite` alone; the desktop app always uses SQLite through the preload bridge.
+type Row = Rec & { _entity: Entity; _deleted?: number }
+const rows = (): Row[] => JSON.parse(localStorage.getItem(DB_KEY) ?? '[]')
+const setRows = (r: Row[]) => localStorage.setItem(DB_KEY, JSON.stringify(r))
+const clean = ({ _entity, _deleted, ...r }: Row): Rec => r
+
+const browserBridge: Bridge = {
+  async load() {
+    const raw = localStorage.getItem(KEY)
+    if (!raw) return { state: null, source: 'fresh' }
+    try { return { state: JSON.parse(raw), source: 'main' } } catch (e) { return { state: null, source: 'fresh', problem: String(e) } }
+  },
+  async save(state) {
+    localStorage.setItem(KEY, JSON.stringify(state))
+    return { ok: true, savedAt: Date.now() }
+  },
+  saveSync(state) {
+    localStorage.setItem(KEY, JSON.stringify(state))
+    return { ok: true }
+  },
+  db: {
+    async list(entity) { return rows().filter((r) => r._entity === entity && !r._deleted).map(clean) },
+    async upsert(entity, raw) {
+      const data = sanitize(entity, raw)
+      const all = rows()
+      const id = (raw as { id?: string }).id ?? `${entity.slice(0, 2)}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`
+      const prev = all.find((r) => r.id === id)
+      const now = Date.now()
+      const row: Row = { ...data, id, createdAt: prev?.createdAt ?? now, updatedAt: now, _entity: entity }
+      setRows(prev ? all.map((r) => (r.id === id ? row : r)) : [...all, row])
+      return clean(row)
+    },
+    async remove(entity, id) { setRows(rows().map((r) => (r.id === id && r._entity === entity ? { ...r, _deleted: Date.now() } : r))); return true },
+    async restore(entity, id) {
+      setRows(rows().map((r) => (r.id === id && r._entity === entity ? { ...r, _deleted: undefined } : r)))
+      const r = rows().find((x) => x.id === id)
+      return r ? clean(r) : null
+    },
+    async search(q) {
+      const words = fold(q).split(/\s+/).filter(Boolean)
+      if (!words.length) return []
+      return rows()
+        .filter((r) => !r._deleted && words.every((w) => searchText(r._entity, r).includes(w)))
+        .sort((a, b) => ENTITY_NAMES.indexOf(a._entity) - ENTITY_NAMES.indexOf(b._entity))
+        .map((r) => ({ entity: r._entity, id: r.id, ...describe(r._entity, r) }))
+    },
+    async history() { return [] },
+    onChanged() { return () => {} },
+  },
+  shortcuts: {
+    async open(id) {
+      const s = rows().find((r) => r.id === id)
+      if (s?.kind === 'url') { window.open(String(s.target), '_blank', 'noopener'); return { ok: true } }
+      return { ok: false, error: 'Abrir arquivos e pastas só funciona no app desktop.' }
+    },
+    async check() { return {} },
+    async icon() { return null },
+    async pick() { return null },
+  },
+  capture: {
+    async getShortcut() { return { accelerator: 'Control+Shift+Space', registered: false, error: 'Disponível no app desktop.' } },
+    async setShortcut(a) { return { accelerator: a, registered: false, error: 'Disponível no app desktop.' } },
+    async hide() { return true },
+    async show() { return true },
+    onShown() { return () => {} },
+  },
+  async listDisplays() { return [] },
+  async useDisplay() { return [] },
+  async openExternal(url) { window.open(url, '_blank', 'noopener') },
+  async copyText(text) { await copyInPage(text) },
+  backups: {
+    async list() { return [] },
+    async now() { throw new Error('Backups só no app desktop.') },
+    async restore() { throw new Error('Backups só no app desktop.') },
+  },
+  diag: {
+    async info() { throw new Error('Diagnóstico só no app desktop.') },
+    async openFolder() { return '' },
+    async log(msg) { console.error(msg) },
+  },
+  // Browser preview: nothing on this computer can be opened.
+  routines: {
+    async run() { throw new Error('Rotinas só rodam no app desktop.') },
+    async keys() { return {} },
+    onRan() { return () => {} },
+  },
+  system: {
+    async getLogin() { return false },
+    async setLogin() { throw new Error('Só no app desktop.') },
+  },
+  // Browser preview: no local files; links open in a tab.
+  media: {
+    async check() { return null },
+    async openWindow(id) {
+      const m = rows().find((r) => r.id === id) as { url?: string } | undefined
+      if (!m?.url) throw new Error('Arquivos locais só tocam no app desktop.')
+      window.open(m.url, '_blank', 'noopener')
+    },
+    async pickFile() { throw new Error('Escolher arquivos só funciona no app desktop.') },
+  },
+  platform: 'browser',
+}
+
+export const api: Bridge = window.vertigos ?? browserBridge
+export const isDesktop = !!window.vertigos
+
+/** Browser preview copy: async API, or a hidden textarea when the page is not focused. */
+async function copyInPage(text: string) {
+  try {
+    await navigator.clipboard.writeText(text)
+  } catch {
+    const ta = Object.assign(document.createElement('textarea'), { value: text })
+    ta.style.cssText = 'position:fixed;opacity:0'
+    const back = document.activeElement as HTMLElement | null
+    document.body.append(ta)
+    ta.select()
+    const ok = document.execCommand('copy')
+    ta.remove()
+    back?.focus()
+    if (!ok) throw new Error('clipboard')
+  }
+}
