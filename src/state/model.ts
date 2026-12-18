@@ -38,6 +38,8 @@ export type Prefs = {
   accent: string
   scale: number
   reduceMotion: boolean
+  /** Widgets share the screen height instead of growing the page (no scrolling). */
+  fit: boolean
 }
 
 export type AppState = {
@@ -89,7 +91,7 @@ export function defaultState(): AppState {
       builtin('media', 'Media', 'play', [widget('media', { size: 'fill', span: 2 })]),
     ],
     layouts: [],
-    prefs: { accent: ACCENTS[0], scale: 1, reduceMotion: false },
+    prefs: { accent: ACCENTS[0], scale: 1, reduceMotion: false, fit: true },
   }
 }
 
@@ -150,6 +152,7 @@ export function normalizeState(raw: unknown): AppState {
       accent: typeof p.accent === 'string' && /^#[0-9a-f]{6}$/i.test(p.accent) ? p.accent : d.prefs.accent,
       scale,
       reduceMotion: p.reduceMotion === true,
+      fit: p.fit !== false,
     },
   }
 }

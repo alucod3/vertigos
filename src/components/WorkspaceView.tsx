@@ -1,5 +1,6 @@
 import { LayoutGrid, Plus } from 'lucide-react'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { bento, fixedRem, MIN_REM, sectionSize, weight } from './bento.ts'
 import type { Workspace } from '../state/model.ts'
 import { useStore } from '../state/store.tsx'
 import { WidgetFrame } from './WidgetFrame.tsx'
@@ -9,7 +10,16 @@ const COL_MIN = 22 // rem; below two of these side by side, the grid is a single
 const scrollPos = new Map<string, number>() // per-workspace scroll, kept for the session
 
 export function WorkspaceView({ ws, onAddWidget }: { ws: Workspace; onAddWidget: () => void }) {
-  const { dispatch } = useStore()
+  const { state, dispatch } = useStore()
+  const fit = state.prefs.fit
+  const [focusId, setFocusId] = useState<string>()
+  // Esc leaves focus mode (unless a menu or dialog already used the key).
+  useEffect(() => {
+    if (!focusId) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('dialog[open]')) setFocusId(undefined) }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [focusId])
   const scroller = useRef<HTMLDivElement>(null)
   const [cols, setCols] = useState(1)
   const [dragId, setDragId] = useState<string>()
@@ -30,6 +40,54 @@ export function WorkspaceView({ ws, onAddWidget }: { ws: Workspace; onAddWidget:
   }, [ws.id])
 
   const visible = ws.widgets.map((w, i) => ({ w, i })).filter((x) => !x.w.hidden)
+  const focused = visible.find((x) => x.w.id === focusId)
+
+  const frame = (k: number, fitStyle?: CSSProperties) => {
+    const { w, i } = visible[k]
+    return (
+      <WidgetFrame
+        key={w.id}
+        w={w}
+        cols={cols}
+        fitStyle={fitStyle}
+        focused={focusId === w.id}
+        onToggleFocus={() => setFocusId(focusId === w.id ? undefined : w.id)}
+        upTo={k > 0 ? visible[k - 1].i : null}
+        downTo={k < visible.length - 1 ? visible[k + 1].i : null}
+        dragOver={!!dragId && overId === w.id && dragId !== w.id}
+        onDragStart={() => setDragId(w.id)}
+        onDragOver={() => setOverId(w.id)}
+        onDrop={() => {
+          if (dragId && dragId !== w.id) dispatch({ type: 'widget/move', id: dragId, to: i })
+          setDragId(undefined)
+          setOverId(undefined)
+        }}
+        onDragEnd={() => { setDragId(undefined); setOverId(undefined) }}
+      />
+    )
+  }
+  type Item = { k: number; size: (typeof visible)[number]['w']['size']; collapsed: boolean; span: 1 | 2 }
+  const itemStyle = (x: Item): CSSProperties => {
+    const fixed = fixedRem(x)
+    return fixed !== undefined ? { flex: 'none', height: `${fixed}rem` } : { flex: `${weight(x)} 1 0`, minHeight: `${MIN_REM}rem` }
+  }
+  const fitted = () => {
+    if (focused) return frame(visible.indexOf(focused), { flex: '1 1 0', minHeight: 0 })
+    const items: Item[] = visible.map((x, k) => ({ k, size: x.w.size, collapsed: x.w.collapsed, span: x.w.span }))
+    return bento(items, cols).map((sec, n) => {
+      const { grow, min } = sectionSize(sec)
+      const st: CSSProperties = grow ? { flex: `${grow} 1 0`, minHeight: `${min}rem` } : { flex: 'none', height: `${min}rem` }
+      return sec.kind === 'band'
+        ? <div key={n} className="flex min-h-0" style={st}>{frame(sec.item.k, { flex: '1 1 0', minWidth: 0 })}</div>
+        : (
+          <div key={n} className="flex min-h-0 gap-3" style={st}>
+            {sec.columns.map((c, j) => (
+              <div key={j} className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">{c.map((x) => frame(x.k, itemStyle(x)))}</div>
+            ))}
+          </div>
+        )
+    })
+  }
 
   return (
     <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto" role="tabpanel" aria-label={ws.name}>
@@ -42,29 +100,14 @@ export function WorkspaceView({ ws, onAddWidget }: { ws: Workspace; onAddWidget:
           </div>
           <Button variant="primary" onClick={onAddWidget}><Plus size={16} /> Adicionar widget</Button>
         </div>
+      ) : fit ? (
+        <div className="flex h-full flex-col gap-3 p-3">{fitted()}</div>
       ) : (
         <div
           className={cols === 1 ? 'flex min-h-full flex-col gap-3 p-3' : 'grid items-start gap-3 p-3'}
           style={cols === 1 ? undefined : { gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}
         >
-          {visible.map(({ w, i }, k) => (
-            <WidgetFrame
-              key={w.id}
-              w={w}
-              cols={cols}
-              upTo={k > 0 ? visible[k - 1].i : null}
-              downTo={k < visible.length - 1 ? visible[k + 1].i : null}
-              dragOver={!!dragId && overId === w.id && dragId !== w.id}
-              onDragStart={() => setDragId(w.id)}
-              onDragOver={() => setOverId(w.id)}
-              onDrop={() => {
-                if (dragId && dragId !== w.id) dispatch({ type: 'widget/move', id: dragId, to: i })
-                setDragId(undefined)
-                setOverId(undefined)
-              }}
-              onDragEnd={() => { setDragId(undefined); setOverId(undefined) }}
-            />
-          ))}
+          {visible.map((_, k) => frame(k))}
           <button
             onClick={onAddWidget}
             className="flex h-12 shrink-0 items-center justify-center gap-2 rounded-xl border border-dashed border-line text-sm text-faint transition-colors hover:border-line-strong hover:text-muted"

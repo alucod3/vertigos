@@ -6,7 +6,7 @@ Tudo fica no seu computador, num banco SQLite local, com backup diário.
 
 ## O que tem
 
-- **Workspaces e widgets**: Home, Work, Creative, Research, Media e os que você criar. Widgets redimensionáveis, reordenáveis, com layouts salvos. Escolha em qual monitor o app fica.
+- **Workspaces e widgets**: Home, Work, Creative, Research, Media e os que você criar. Os widgets se encaixam na tela sem rolar (bento: faixas de largura total e duas colunas equilibradas; pequenos com altura fixa, os outros dividem o espaço). Modo foco para abrir um widget na tela toda (Esc volta). Escolha em qual monitor o app fica.
 - **Captura rápida** de qualquer programa (`Ctrl+Shift+Espaço`): vai para a Caixa de entrada, ou vira tarefa com `Ctrl+Enter`.
 - **Tarefas e projetos**: filtros Hoje/Próximas/Abertas, prioridades, checklist, links e tarefas por projeto.
 - **Notas** com salvamento automático, fixar e versões anteriores.

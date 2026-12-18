@@ -127,7 +127,7 @@ export function AccentPicker() {
 
 function General() {
   const { state, dispatch } = useStore()
-  const { scale, reduceMotion } = state.prefs
+  const { scale, reduceMotion, fit } = state.prefs
   return (
     <>
       <Section title="Monitor preferencial" hint="O VertigOS ocupa a área útil do monitor escolhido e volta para ele ao abrir.">
@@ -155,6 +155,12 @@ function General() {
           <span className="w-12 text-right text-sm tabular-nums text-muted">{Math.round(scale * 100)}%</span>
           <Button variant="ghost" className="h-7 px-2 text-xs" disabled={scale === 1} onClick={() => dispatch({ type: 'prefs/set', patch: { scale: 1 } })}>Padrão</Button>
         </div>
+      </Section>
+      <Section title="Disposição dos widgets" hint="Encaixado: os widgets dividem a altura da tela, sem rolar; os pequenos mantêm o tamanho e os outros crescem conforme a altura escolhida. Livre: cada widget tem altura fixa e a página rola.">
+        <label className="flex cursor-pointer items-center gap-2 text-[0.93rem]">
+          <input type="checkbox" checked={fit} onChange={(e) => dispatch({ type: 'prefs/set', patch: { fit: e.target.checked } })} className="size-4 accent-[var(--color-accent)]" />
+          Encaixar na tela (sem rolagem)
+        </label>
       </Section>
       <Section title="Movimento">
         <label className="flex cursor-pointer items-center gap-2 text-[0.93rem]">

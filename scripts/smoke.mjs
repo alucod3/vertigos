@@ -166,7 +166,7 @@ await check('B4 global search finds captured text without accents', async () => 
 
 // C: Creative Hub. Added from the dialog, an entry created from its search box, copied, then found by global search.
 await check('C1 Creative Hub saves a swipe with category and tags to the database', async () => {
-  await app.evaluate(`[...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Adicionar widget').click()`)
+  await app.evaluate(`document.querySelector('button[aria-label^="Adicionar widget"]').click()`)
   await app.waitFor(`[...document.querySelectorAll('dialog button')].some(b => b.textContent.trim() === 'Adicionar')`)
   // The row's Adicionar button sits next to the widget name.
   await app.evaluate(`[...document.querySelectorAll('dialog button')].find(b => b.textContent.trim() === 'Adicionar' && b.parentElement.textContent.includes('Creative Hub')).click()`)

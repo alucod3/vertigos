@@ -1,5 +1,5 @@
-import { ArrowDown, ArrowUp, ChevronDown, Copy, EyeOff, GripVertical, MoreHorizontal, Pencil, Puzzle, Trash2 } from 'lucide-react'
-import { Suspense, useCallback, useState } from 'react'
+import { ArrowDown, ArrowUp, ChevronDown, Copy, EyeOff, GripVertical, Maximize, Minimize, MoreHorizontal, Pencil, Puzzle, Trash2 } from 'lucide-react'
+import { Suspense, useCallback, useState, type CSSProperties } from 'react'
 import type { WidgetInstance, WidgetSize } from '../state/model.ts'
 import { useStore } from '../state/store.tsx'
 import { widgetDef } from '../widgets/registry.ts'
@@ -7,7 +7,7 @@ import { ErrorBoundary } from './ErrorBoundary.tsx'
 import { IconButton, Menu, type MenuItem } from './ui.tsx'
 
 export const HEIGHTS: Record<WidgetSize, string> = { sm: '10rem', md: '17rem', lg: '26rem', xl: '38rem', fill: '38rem' }
-const SIZE_LABEL: Record<WidgetSize, string> = { sm: 'Pequeno', md: 'Médio', lg: 'Grande', xl: 'Extra grande', fill: 'Preencher a tela' }
+const SIZE_LABEL: Record<WidgetSize, string> = { sm: 'Pequeno (fixo)', md: 'Médio', lg: 'Grande', xl: 'Extra grande', fill: 'Máximo' }
 
 type Props = {
   w: WidgetInstance
@@ -20,9 +20,13 @@ type Props = {
   onDragOver: () => void
   onDrop: () => void
   onDragEnd: () => void
+  /** Fit-to-screen mode: the parent decides height and growth. */
+  fitStyle?: CSSProperties
+  focused?: boolean
+  onToggleFocus?: () => void
 }
 
-export function WidgetFrame({ w, upTo, downTo, cols, dragOver, onDragStart, onDragOver, onDrop, onDragEnd }: Props) {
+export function WidgetFrame({ w, upTo, downTo, cols, dragOver, onDragStart, onDragOver, onDrop, onDragEnd, fitStyle, focused, onToggleFocus }: Props) {
   const { dispatch, undoable } = useStore()
   const def = widgetDef(w.type)
   const [renaming, setRenaming] = useState(false)
@@ -32,11 +36,12 @@ export function WidgetFrame({ w, upTo, downTo, cols, dragOver, onDragStart, onDr
   const move = (to: number) => dispatch({ type: 'widget/move', id: w.id, to })
 
   const items: MenuItem[] = [
+    ...(onToggleFocus ? [{ label: focused ? 'Sair do foco' : 'Focar (só este widget)', icon: focused ? <Minimize size={14} /> : <Maximize size={14} />, hint: focused ? 'Esc' : undefined, onSelect: onToggleFocus }] : []),
     { label: 'Renomear', icon: <Pencil size={14} />, onSelect: () => setRenaming(true) },
     ...(def?.duplicable ? [{ label: 'Duplicar', icon: <Copy size={14} />, onSelect: () => dispatch({ type: 'widget/duplicate', id: w.id }) }] : []),
     { label: 'Mover para cima', icon: <ArrowUp size={14} />, hint: 'Alt+↑', disabled: upTo === null, onSelect: () => move(upTo!) },
     { label: 'Mover para baixo', icon: <ArrowDown size={14} />, hint: 'Alt+↓', disabled: downTo === null, onSelect: () => move(downTo!) },
-    { heading: 'Altura' },
+    { heading: fitStyle ? 'Espaço na tela' : 'Altura' },
     ...(Object.keys(HEIGHTS) as WidgetSize[]).map((s) => ({ label: SIZE_LABEL[s], checked: w.size === s, onSelect: () => update({ size: s, collapsed: false }) })),
     ...(cols > 1 ? [{ heading: 'Largura' }, { label: 'Uma coluna', checked: w.span === 1, onSelect: () => update({ span: 1 }) }, { label: 'Largura total', checked: w.span === 2, onSelect: () => update({ span: 2 }) }] : []),
     ...(def?.toggles?.length ? [{ heading: 'Opções' }, ...def.toggles.map((t) => ({ label: t.label, checked: w.settings[t.key] === true, onSelect: () => set({ [t.key]: w.settings[t.key] !== true }) }))] : []),
@@ -68,7 +73,7 @@ export function WidgetFrame({ w, upTo, downTo, cols, dragOver, onDragStart, onDr
       }}
       onDragOver={(e) => { e.preventDefault(); onDragOver() }}
       onDrop={(e) => { e.preventDefault(); onDrop() }}
-      style={{
+      style={fitStyle ?? {
         gridColumn: `span ${Math.min(w.span, cols)}`,
         // In one column, "fill" takes the height left over; in two columns it falls back to the tallest preset.
         height: w.collapsed || grow ? undefined : fullScreen ? 'max(38rem, calc(100dvh - 8rem))' : HEIGHTS[w.size],
@@ -103,14 +108,19 @@ export function WidgetFrame({ w, upTo, downTo, cols, dragOver, onDragStart, onDr
         ) : (
           <h2 className="ml-1 min-w-0 flex-1 truncate text-[0.93rem] font-medium" onDoubleClick={() => setRenaming(true)}>{title}</h2>
         )}
-        <IconButton
+        {onToggleFocus && (
+          <IconButton size="sm" label={focused ? 'Sair do foco (Esc)' : 'Focar neste widget'} aria-pressed={!!focused} onClick={onToggleFocus}>
+            {focused ? <Minimize size={14} /> : <Maximize size={14} />}
+          </IconButton>
+        )}
+        {!focused && <IconButton
           size="sm"
           label={w.collapsed ? 'Expandir' : 'Recolher'}
           aria-expanded={!w.collapsed}
           onClick={() => update({ collapsed: !w.collapsed })}
         >
           <ChevronDown size={15} className={`transition-transform ${w.collapsed ? '-rotate-90' : ''}`} />
-        </IconButton>
+        </IconButton>}
         <Menu label={`Opções de ${title}`} trigger={<MoreHorizontal size={15} />} items={items} />
       </header>
       {!w.collapsed && (
