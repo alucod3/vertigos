@@ -7,7 +7,7 @@ export const ENTITIES = {
   inbox: { fields: { text: 'text' }, required: ['text'], search: ['text'] },
   notes: { fields: { title: 'text', body: 'text', tags: 'json', pinned: 'bool', projectId: 'text' }, required: [], search: ['title', 'body', 'tags'] },
   tasks: {
-    fields: { title: 'text', notes: 'text', priority: 'int', due: 'text', done: 'bool', doneAt: 'int', projectId: 'text', checklist: 'json' },
+    fields: { title: 'text', notes: 'text', priority: 'int', due: 'text', done: 'bool', doneAt: 'int', projectId: 'text', checklist: 'json', repeat: 'text', spentMin: 'int' },
     required: ['title'], search: ['title', 'notes'],
   },
   projects: { fields: { name: 'text', description: 'text', status: 'text', links: 'json' }, required: ['name'], search: ['name', 'description'] },
@@ -33,7 +33,13 @@ export type Note = Base & { title?: string; body?: string; tags?: string[]; pinn
 export type ChecklistItem = { id: string; text: string; done: boolean }
 export type Task = Base & {
   title: string; notes?: string; priority?: number; due?: string; done?: boolean; doneAt?: number; projectId?: string; checklist?: ChecklistItem[]
+  /** Completing a repeating task creates the next one. */
+  repeat?: Repeat
+  /** Minutes of finished focus sessions spent on it. */
+  spentMin?: number
 }
+export const REPEATS = ['daily', 'weekdays', 'weekly', 'monthly'] as const
+export type Repeat = (typeof REPEATS)[number]
 export type ProjectStatus = 'active' | 'paused' | 'done'
 export type ProjectLink = { id: string; label: string; url: string }
 export type Project = Base & { name: string; description?: string; status?: ProjectStatus; links?: ProjectLink[] }
@@ -145,6 +151,7 @@ export function sanitize(entity: Entity, raw: unknown): Record<string, unknown> 
     if (out.url !== undefined && !/^https?:\/\//i.test(out.url as string)) throw new Error('O link precisa começar com http:// ou https://.')
     if (out.path !== undefined && !MEDIA_EXT.test(out.path as string)) throw new Error('Formato de mídia não suportado.')
   }
+  if (entity === 'tasks' && out.repeat !== undefined && !REPEATS.includes(out.repeat as Repeat)) throw new Error('Repetição inválida.')
   if (entity === 'projects' && out.status !== undefined && !PROJECT_STATUSES.includes(out.status as ProjectStatus)) throw new Error('Status de projeto inválido.')
   if (out.tags !== undefined && !(Array.isArray(out.tags) && out.tags.every((t) => typeof t === 'string'))) throw new Error('Tags inválidas.')
   return out

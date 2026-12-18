@@ -3,7 +3,7 @@
 export const STATE_VERSION = 1
 
 export type WidgetSize = 'sm' | 'md' | 'lg' | 'xl' | 'fill'
-export type WidgetType = 'clock' | 'scratchpad' | 'timer' | 'capture' | 'inbox' | 'tasks' | 'projects' | 'notes' | 'quickaccess' | 'creativehub' | 'media' | 'routines'
+export type WidgetType = 'clock' | 'scratchpad' | 'timer' | 'capture' | 'inbox' | 'tasks' | 'projects' | 'notes' | 'quickaccess' | 'creativehub' | 'media' | 'routines' | 'review' | 'agenda' | 'weather' | 'system'
 
 export type WidgetInstance = {
   id: string
@@ -54,7 +54,7 @@ export type AppState = {
 }
 
 /** Bump when a release adds widgets that existing layouts would not show. */
-export const NEWS_LEVEL = 5
+export const NEWS_LEVEL = 6
 
 export const ACCENTS = ['#7c8cff', '#4fb4ff', '#3ecf8e', '#f5a524', '#f2545b', '#c084fc']
 

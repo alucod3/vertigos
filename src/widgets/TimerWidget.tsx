@@ -1,5 +1,9 @@
 import { Pause, Play, RotateCcw } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { api } from '../lib/api.ts'
+import { patch, today, useRecords } from '../lib/data.ts'
+import { useStore } from '../state/store.tsx'
+import { compare } from './task-logic.ts'
 import { useNow } from '../lib/useNow.ts'
 import { Button, IconButton } from '../components/ui.tsx'
 import * as T from './timer-logic.ts'
@@ -13,20 +17,45 @@ const MODES: { id: T.TimerMode; label: string }[] = [
 const PRESETS = [5, 10, 15, 25, 45, 60]
 
 export default function TimerWidget({ w, set }: WidgetProps) {
-  const s = w.settings as T.TimerSettings
+  const s = w.settings as T.TimerSettings & { taskId?: string }
   const mode = s.mode ?? 'timer'
   const isRunning = T.running(s)
   const now = useNow(isRunning ? (mode === 'stopwatch' ? 100 : 1000) : 0)
   const [custom, setCustom] = useState('')
 
+  const { items: tasks } = useRecords('tasks')
+  const { toast } = useStore()
+  const focusTask = (tasks ?? []).find((t) => t.id === s.taskId)
+  const logged = useRef<number>(undefined)
+
   const left = T.remaining(s, now)
   useEffect(() => {
-    if (mode !== 'stopwatch' && s.endAt && left === 0) set(T.complete(s))
-  }, [left, mode, s, set])
+    if (mode !== 'stopwatch' && s.endAt && left === 0) {
+      if (s.taskId && !tasks) return // a block that ended while this was off screen: wait for the task list, or its time is lost
+      // A finished focus block counts on the task it was for (once per block, even if this runs twice).
+      if (mode === 'pomodoro' && s.phase !== 'break' && focusTask && logged.current !== s.endAt) {
+        logged.current = s.endAt
+        const min = T.POMODORO.work / 60
+        patch('tasks', focusTask, { spentMin: (focusTask.spentMin ?? 0) + min }).then(
+          () => toast(`+${min} min de foco em "${focusTask.title}"`),
+          (e) => toast(`Tempo de foco não salvo: ${e?.message ?? e}`),
+        )
+      }
+      set(T.complete(s))
+    }
+  }, [left, mode, s, set, focusTask, tasks, toast])
 
   const display = mode === 'stopwatch' ? stopwatch(T.elapsedMs(s, now)) : T.format(left)
   const progress = mode === 'stopwatch' ? 0 : 1 - left / T.total(s)
-  const toggle = () => set(isRunning ? T.pause(s, Date.now()) : T.start(s, Date.now()))
+  const toggle = () => {
+    if (!isRunning && mode === 'pomodoro' && s.phase !== 'break' && !w.settings.keepMedia) {
+      document.querySelectorAll('video,audio').forEach((m) => (m as HTMLMediaElement).pause())
+      api.media.pauseAll().catch(() => {})
+    }
+    set(isRunning ? T.pause(s, Date.now()) : T.start(s, Date.now()))
+  }
+  const openTasks = (tasks ?? []).filter((t) => !t.done).sort(compare)
+  const nowDay = today()
 
   const status =
     s.done && !isRunning
@@ -55,6 +84,20 @@ export default function TimerWidget({ w, set }: WidgetProps) {
         ))}
       </div>
 
+      {mode === 'pomodoro' && (
+        <label className="flex items-center gap-2 text-xs text-muted">Focando em
+          <select
+            value={s.taskId ?? ''}
+            onChange={(e) => set({ taskId: e.target.value || undefined })}
+            aria-label="Tarefa desta sessão de foco"
+            className="h-7 min-w-0 flex-1 rounded-md border border-line bg-s1 px-2 text-xs text-fg focus:border-accent focus:outline-none"
+          >
+            <option value="">Nenhuma tarefa</option>
+            {openTasks.map((t) => <option key={t.id} value={t.id}>{t.title}{t.due && t.due <= nowDay ? ' · hoje' : ''}</option>)}
+          </select>
+        </label>
+      )}
+
       <div className="flex flex-1 flex-col items-center justify-center">
         <div
           aria-live="polite"
@@ -63,6 +106,7 @@ export default function TimerWidget({ w, set }: WidgetProps) {
           {display}
         </div>
         <div className="mt-2 h-4 text-xs text-muted">{status}</div>
+        {mode === 'pomodoro' && focusTask && <div className="mt-1 max-w-full truncate text-xs text-faint">{focusTask.title}{focusTask.spentMin ? ` · ${focusTask.spentMin} min focados` : ''}</div>}
         {mode !== 'stopwatch' && (
           <div className="mt-3 h-1 w-full max-w-60 overflow-hidden rounded-full bg-s3">
             <div className="h-full bg-accent transition-[width] duration-1000 ease-linear" style={{ width: `${progress * 100}%` }} />

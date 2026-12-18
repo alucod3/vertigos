@@ -1,4 +1,4 @@
-import type { Task } from '../../electron/entities.ts'
+import type { Repeat, Task } from '../../electron/entities.ts'
 
 export type TaskFilter = 'today' | 'upcoming' | 'all' | 'done'
 export const FILTERS: { id: TaskFilter; label: string }[] = [
@@ -36,3 +36,37 @@ export const visible = (tasks: Task[], f: TaskFilter, today: string, projectId?:
   tasks.filter((t) => matches(t, f, today) && (!projectId || t.projectId === projectId)).sort(compare)
 
 export const toggled = (t: Task): Partial<Task> => (t.done ? { done: false, doneAt: undefined } : { done: true, doneAt: Date.now() })
+
+export const REPEAT_LABEL: Record<Repeat, string> = { daily: 'Todo dia', weekdays: 'Dias úteis', weekly: 'Toda semana', monthly: 'Todo mês' }
+
+const iso = (d: Date) => d.toISOString().slice(0, 10)
+const utc = (day: string) => new Date(day + 'T00:00:00Z')
+
+/**
+ * The next due date after today. Counted from the task's own date, so a monthly task on the 31st stays on the last
+ * day of short months without drifting, and an overdue daily task comes back tomorrow, not in the past.
+ */
+export function nextDue(from: string, repeat: Repeat, today: string): string {
+  const start = utc(from)
+  for (let n = 1; ; n++) {
+    let d: Date
+    if (repeat === 'monthly') {
+      d = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + n, 1))
+      const last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate()
+      d.setUTCDate(Math.min(start.getUTCDate(), last))
+    } else {
+      d = new Date(start.getTime() + n * (repeat === 'weekly' ? 7 : 1) * 86400000)
+      if (repeat === 'weekdays' && (d.getUTCDay() === 0 || d.getUTCDay() === 6)) continue
+    }
+    if (iso(d) > today) return iso(d)
+  }
+}
+
+/** The copy that replaces a finished repeating task: same task, fresh checklist, next date. */
+export const nextOccurrence = (t: Task, today: string) => ({
+  title: t.title, notes: t.notes, priority: t.priority, projectId: t.projectId, repeat: t.repeat,
+  checklist: t.checklist?.map((c) => ({ ...c, done: false })),
+  due: nextDue(t.due ?? today, t.repeat!, today),
+})
+
+export const spentLabel = (min: number) => (min >= 60 ? `${Math.floor(min / 60)}h${min % 60 ? ` ${min % 60}min` : ''}` : `${min} min`)

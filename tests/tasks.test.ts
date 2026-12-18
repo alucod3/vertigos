@@ -41,3 +41,19 @@ test('accent-insensitive folding and shortcut kinds are enforced', () => {
   assert.throws(() => sanitize('shortcuts', { name: 'x', target: 'y', kind: 'exe' }))
   assert.deepEqual(sanitize('shortcuts', { name: 'x', target: 'https://a.com', kind: 'url', extra: 1 }), { name: 'x', target: 'https://a.com', kind: 'url' })
 })
+
+import { nextDue, nextOccurrence } from '../src/widgets/task-logic.ts'
+
+test('repeating tasks: next date is after today and never drifts', () => {
+  assert.equal(nextDue('2026-12-18', 'daily', '2026-12-18'), '2026-12-19')
+  assert.equal(nextDue('2026-12-10', 'daily', '2026-12-18'), '2026-12-19', 'overdue comes back tomorrow')
+  assert.equal(nextDue('2026-12-18', 'weekdays', '2026-12-18'), '2026-12-21', 'Friday → Monday')
+  assert.equal(nextDue('2026-12-18', 'weekly', '2026-12-18'), '2026-12-25')
+  assert.equal(nextDue('2026-01-31', 'monthly', '2026-01-31'), '2026-02-28')
+  assert.equal(nextDue('2026-01-31', 'monthly', '2026-02-28'), '2026-03-31')
+})
+
+test('next occurrence keeps the task and resets the checklist', () => {
+  const n = nextOccurrence({ id: 'a', createdAt: 0, updatedAt: 0, title: 'Relatório', repeat: 'weekly', due: '2026-12-18', done: true, checklist: [{ id: 'c', text: 'x', done: true }] }, '2026-12-18')
+  assert.deepEqual([n.title, n.due, n.repeat, n.checklist?.[0].done, 'done' in n], ['Relatório', '2026-12-25', 'weekly', false, false])
+})

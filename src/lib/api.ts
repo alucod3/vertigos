@@ -18,6 +18,17 @@ export type Diagnostics = {
   db: { counts: Record<string, number>; trash: number; integrity: string; schema: number; sizeBytes: number }
   backups: number; lastBackup: string | null; dataDir: string; log: string[]
 }
+export type CalendarInfo = { id: string; label: string; host: string }
+export type CalEvent = { id: string; calendar: string; title: string; start: number; end: number; allDay: boolean; location?: string }
+export type Weather = {
+  current: { temperature_2m: number; apparent_temperature: number; relative_humidity_2m: number; weather_code: number; wind_speed_10m: number; is_day: number }
+  daily: { time: string[]; weather_code: number[]; temperature_2m_max: number[]; temperature_2m_min: number[]; precipitation_probability_max: (number | null)[] }
+}
+export type SystemStats = {
+  cpu: number; cores: number; memTotal: number; memFree: number; uptime: number
+  disks: { mount: string; total: number; free: number }[]
+  net: { rx: number; tx: number } | null
+}
 export type RoutineRun = { id: string; name: string; workspaceId?: string; results: { id: string; label: string; ok: boolean; error?: string }[] }
 export type CaptureShortcut = { accelerator: string; registered: boolean; error: string }
 type Rec = Record<string, unknown> & { id: string; createdAt: number; updatedAt: number }
@@ -72,6 +83,21 @@ type Bridge = {
     check(id: string): Promise<string | null>
     openWindow(id: string, onTop: boolean, autoplay: boolean): Promise<void>
     pickFile(): Promise<string | null>
+    /** Pauses every player in the media session; resolves to how many there were. */
+    pauseAll(): Promise<number>
+  }
+  calendar: {
+    list(): Promise<CalendarInfo[]>
+    /** Validates the link by downloading it once; the link itself never comes back to the page. */
+    add(url: string): Promise<CalendarInfo>
+    remove(id: string): Promise<void>
+    events(days: number, fresh?: boolean): Promise<{ events: CalEvent[]; errors: { label: string; error: string }[] }>
+  }
+  info: {
+    weatherSearch(name: string): Promise<{ name: string; region: string; lat: number; lon: number }[]>
+    weather(lat: number, lon: number): Promise<Weather>
+    rate(from: string, to: string): Promise<{ rate: number; date: string }>
+    stats(): Promise<SystemStats>
   }
   platform: string
 }
@@ -174,8 +200,21 @@ const browserBridge: Bridge = {
     async setLogin() { throw new Error('Só no app desktop.') },
   },
   // Browser preview: no local files; links open in a tab.
+  calendar: {
+    async list() { return [] },
+    async add() { throw new Error('Disponível no app desktop.') },
+    async remove() {},
+    async events() { return { events: [], errors: [] } },
+  },
+  info: {
+    async weatherSearch() { throw new Error('Disponível no app desktop.') },
+    async weather() { throw new Error('Disponível no app desktop.') },
+    async rate() { throw new Error('Disponível no app desktop.') },
+    async stats() { throw new Error('Disponível no app desktop.') },
+  },
   media: {
     async check() { return null },
+    async pauseAll() { return 0 },
     async openWindow(id) {
       const m = rows().find((r) => r.id === id) as { url?: string } | undefined
       if (!m?.url) throw new Error('Arquivos locais só tocam no app desktop.')

@@ -1,13 +1,24 @@
-import { Check, ChevronDown, ChevronRight, ListChecks, Plus, Trash2, X } from 'lucide-react'
+import { Check, ChevronDown, ChevronRight, ListChecks, Plus, Repeat as RepeatIcon, Timer, Trash2, X } from 'lucide-react'
 import { useCallback, useState } from 'react'
 import { Button, IconButton, TextInput } from '../components/ui.tsx'
 import { patch, remove, restore, save, today, uid, useRecords } from '../lib/data.ts'
 import { useOpenRequest } from '../lib/open.ts'
 import { useStore } from '../state/store.tsx'
-import type { Task } from '../../electron/entities.ts'
+import { REPEATS, type Repeat, type Task } from '../../electron/entities.ts'
 import type { WidgetProps } from './registry.ts'
 import { DataGate, dueLabel, errMsg } from './common.tsx'
-import { FILTERS, PRIORITIES, toggled, visible, type TaskFilter } from './task-logic.ts'
+import { FILTERS, nextOccurrence, PRIORITIES, REPEAT_LABEL, spentLabel, toggled, visible, type TaskFilter } from './task-logic.ts'
+
+/** Saves a change; finishing a repeating task also creates the next one (undo removes it). Shared with the daily review. */
+export async function updateTask(t: Task, changes: Partial<Task>, toast: (msg: string, undo?: () => void) => void) {
+  try {
+    await patch('tasks', t, changes)
+    if (changes.done && t.repeat && !t.done) {
+      const next = await save('tasks', nextOccurrence(t, today()))
+      toast(`Próxima "${t.title}": ${dueLabel(next.due!, today())}`, () => { remove('tasks', next.id) })
+    }
+  } catch (e) { toast(`Alteração não salva: ${errMsg(e)}`) }
+}
 
 const PRIO_COLOR = ['', 'text-muted', 'text-amber-400', 'text-danger']
 const field = 'h-8 rounded-md border border-line bg-s1 px-2 text-sm focus:border-accent focus:outline-none'
@@ -59,9 +70,7 @@ export function TaskList({ filter, projectId, onReveal, hideEmpty }: { filter: T
     } catch (e) { toast(`Tarefa não salva: ${errMsg(e)}`) }
   }
 
-  const update = async (t: Task, changes: Partial<Task>) => {
-    try { await patch('tasks', t, changes) } catch (e) { toast(`Alteração não salva: ${errMsg(e)}`) }
-  }
+  const update = (t: Task, changes: Partial<Task>) => updateTask(t, changes, toast)
 
   const del = async (t: Task) => {
     try {
@@ -119,6 +128,7 @@ function TaskRow({ t, now, open, onOpen, onChange, onDelete }: { t: Task; now: s
         <button onClick={onOpen} aria-expanded={open} className="flex min-w-0 flex-1 items-center gap-2 py-0.5 text-left">
           <span className={`min-w-0 flex-1 truncate text-[0.93rem] ${t.done ? 'text-faint line-through' : ''}`}>{t.title}</span>
           {!!t.priority && <span className={`text-xs ${PRIO_COLOR[t.priority]}`} title={`Prioridade ${PRIORITIES[t.priority]}`}>{'!'.repeat(t.priority)}</span>}
+          {t.repeat && <RepeatIcon size={12} className="shrink-0 text-faint" aria-label={REPEAT_LABEL[t.repeat]} />}
           {checklist.length > 0 && <span className="flex items-center gap-0.5 text-xs text-faint"><ListChecks size={12} />{doneItems}/{checklist.length}</span>}
           {t.due && !t.done && <span className={`text-xs ${overdue ? 'text-danger' : t.due === now ? 'text-accent' : 'text-faint'}`}>{dueLabel(t.due, now)}</span>}
           {open ? <ChevronDown size={14} className="text-faint" /> : <ChevronRight size={14} className="text-faint" />}
@@ -160,6 +170,12 @@ function TaskEditor({ t, onChange, onDelete }: { t: Task; onChange: (c: Partial<
             {PRIORITIES.map((p, i) => <option key={p} value={i}>{p}</option>)}
           </select>
         </label>
+        <label className="flex items-center gap-1 text-xs text-muted">Repetir
+          <select value={t.repeat ?? ''} onChange={(e) => onChange({ repeat: (e.target.value || undefined) as Repeat | undefined, ...(e.target.value && !t.due ? { due: today() } : {}) })} className={field}>
+            <option value="">Não repete</option>
+            {REPEATS.map((r) => <option key={r} value={r}>{REPEAT_LABEL[r]}</option>)}
+          </select>
+        </label>
         <label className="flex items-center gap-1 text-xs text-muted">Projeto
           <select value={t.projectId ?? ''} onChange={(e) => onChange({ projectId: e.target.value || undefined })} className={`${field} max-w-40`}>
             <option value="">Nenhum</option>
@@ -190,7 +206,8 @@ function TaskEditor({ t, onChange, onDelete }: { t: Task; onChange: (c: Partial<
           className="bg-transparent text-sm placeholder:text-faint focus:outline-none"
         />
       </div>
-      <div className="flex justify-end">
+      <div className="flex items-center justify-between">
+        <span className="flex items-center gap-1 text-xs text-faint">{!!t.spentMin && <><Timer size={12} /> {spentLabel(t.spentMin)} de foco</>}</span>
         <Button variant="ghost" className="h-7 px-2 text-xs text-danger" onClick={onDelete}><Trash2 size={13} /> Excluir tarefa</Button>
       </div>
     </div>

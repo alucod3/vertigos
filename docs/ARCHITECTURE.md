@@ -90,6 +90,13 @@ scripts/smoke.mjs  teste ponta a ponta do app desktop real via DevTools Protocol
 - Diagnóstico em Preferências → Dados: integridade do banco, contagens, backups, memória, versões e últimos erros, sem conteúdo dos registros.
 - Instalador NSIS via electron-builder (`npm run dist`), sem assinatura de código.
 
+## Dia a dia (0.2)
+
+- `electron/info.ts`: tudo o que vem de fora passa pelo processo principal (a tela não tem rede pela CSP). Hosts fixos: Open-Meteo (clima), Frankfurter/BCE (câmbio, cache de 1 h). Monitor: CPU por diferença entre leituras de `os.cpus()`, discos por `statfs`, rede por `netstat -e`; lido só com o widget na tela.
+- Agenda: links iCal (https/webcal) guardados no kv do banco; a tela recebe só eventos e nome mascarado, nunca o link. `electron/ical.ts` usa ical.js para recorrência, exceções e fusos.
+- Tarefas: campos `repeat` e `spentMin`. Concluir uma recorrente cria a próxima (desfazer remove). Bloco de foco concluído soma 25 min na tarefa, inclusive se terminou com o app fechado.
+- Calculadora da paleta: parser próprio (`src/lib/calc.ts`), sem eval.
+
 ## Segurança
 
 `contextIsolation`, `sandbox`, `nodeIntegration: false`; preload expõe uma API pequena (estado, `db`, `shortcuts`, `capture`, monitores, link externo, copiar texto); todo IPC confere a origem do frame e valida o payload (objeto versionado, máx. 5 MB; links só http/https); navegação para fora do app bloqueada; `window.open` vira navegador externo; CSP `script-src 'self'` no build; instância única.

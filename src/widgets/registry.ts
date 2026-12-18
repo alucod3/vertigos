@@ -1,5 +1,5 @@
 import { lazy, type ComponentType, type LazyExoticComponent } from 'react'
-import { CheckSquare, Clock, FileText, FolderKanban, Inbox, Lightbulb, NotebookPen, Play, Rocket, Workflow, Timer, Zap, type LucideIcon } from 'lucide-react'
+import { CalendarDays, CloudSun, ClipboardCheck, Cpu, CheckSquare, Clock, FileText, FolderKanban, Inbox, Lightbulb, NotebookPen, Play, Rocket, Workflow, Timer, Zap, type LucideIcon } from 'lucide-react'
 import type { WidgetInstance, WidgetSize, WidgetType } from '../state/model.ts'
 
 export type WidgetProps = {
@@ -44,6 +44,16 @@ export const WIDGETS: WidgetDef[] = [
     Component: lazy(() => import('./TasksWidget.tsx')),
   },
   {
+    type: 'review', name: 'Revisão do dia', description: 'Agenda de hoje, caixa de entrada para triar, tarefas atrasadas para remarcar e o que vence hoje e amanhã.', icon: ClipboardCheck,
+    category: 'Produtividade', duplicable: false, size: 'lg', span: 2,
+    Component: lazy(() => import('./ReviewWidget.tsx')),
+  },
+  {
+    type: 'agenda', name: 'Agenda', description: 'Seus compromissos do Google Agenda (ou Outlook/iCloud) dos próximos dias. Somente leitura.', icon: CalendarDays,
+    category: 'Produtividade', duplicable: true, size: 'lg', span: 1,
+    Component: lazy(() => import('./AgendaWidget.tsx')),
+  },
+  {
     type: 'projects', name: 'Projetos', description: 'Projetos com status, links e suas tarefas.', icon: FolderKanban,
     category: 'Produtividade', duplicable: false, size: 'lg', span: 1,
     Component: lazy(() => import('./ProjectsWidget.tsx')),
@@ -74,13 +84,23 @@ export const WIDGETS: WidgetDef[] = [
     Component: lazy(() => import('./ClockWidget.tsx')),
   },
   {
+    type: 'weather', name: 'Clima', description: 'Temperatura agora e previsão de 4 dias da sua cidade (Open-Meteo).', icon: CloudSun,
+    category: 'Essenciais', duplicable: true, size: 'md', span: 1,
+    Component: lazy(() => import('./WeatherWidget.tsx')),
+  },
+  {
+    type: 'system', name: 'Monitor do sistema', description: 'CPU, memória, discos e rede deste computador, atualizados a cada 2 segundos.', icon: Cpu,
+    category: 'Toolbox', duplicable: false, size: 'md', span: 1,
+    Component: lazy(() => import('./SystemWidget.tsx')),
+  },
+  {
     type: 'scratchpad', name: 'Bloco temporário', description: 'Texto livre salvo automaticamente, com contador de palavras.', icon: NotebookPen,
     category: 'Toolbox', duplicable: true, size: 'lg', span: 1, toggles: [{ key: 'mono', label: 'Fonte monoespaçada' }],
     Component: lazy(() => import('./ScratchpadWidget.tsx')),
   },
   {
-    type: 'timer', name: 'Timer', description: 'Timer, Pomodoro e cronômetro. Continua contando mesmo com o app fechado.', icon: Timer,
-    category: 'Toolbox', duplicable: true, size: 'md', span: 1,
+    type: 'timer', name: 'Timer', description: 'Timer, Pomodoro e cronômetro. No Pomodoro, escolha a tarefa: o foco pausa a mídia e soma o tempo nela.', icon: Timer,
+    category: 'Toolbox', duplicable: true, size: 'md', span: 1, toggles: [{ key: 'keepMedia', label: 'Não pausar a mídia ao focar' }],
     Component: lazy(() => import('./TimerWidget.tsx')),
   },
 ]

@@ -62,6 +62,19 @@ contextBridge.exposeInMainWorld('vertigos', {
     check: (id: string) => ipcRenderer.invoke('media:check', id),
     openWindow: (id: string, onTop: boolean, autoplay: boolean) => ipcRenderer.invoke('media:window', id, onTop, autoplay),
     pickFile: () => ipcRenderer.invoke('media:pickFile'),
+    pauseAll: () => ipcRenderer.invoke('media:pauseAll'),
+  },
+  calendar: {
+    list: () => ipcRenderer.invoke('calendar:list'),
+    add: (url: string) => ipcRenderer.invoke('calendar:add', url),
+    remove: (id: string) => ipcRenderer.invoke('calendar:remove', id),
+    events: (days: number, fresh?: boolean) => ipcRenderer.invoke('calendar:events', days, fresh),
+  },
+  info: {
+    weatherSearch: (name: string) => ipcRenderer.invoke('weather:search', name),
+    weather: (lat: number, lon: number) => ipcRenderer.invoke('weather:get', lat, lon),
+    rate: (from: string, to: string) => ipcRenderer.invoke('info:rate', from, to),
+    stats: () => ipcRenderer.invoke('system:stats'),
   },
   platform: process.platform,
 })

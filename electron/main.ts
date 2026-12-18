@@ -1,9 +1,10 @@
-import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, net, protocol, screen, session, shell, type IpcMainEvent, type IpcMainInvokeEvent, type Rectangle } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, net, protocol, screen, session, shell, webContents, type IpcMainEvent, type IpcMainInvokeEvent, type Rectangle } from 'electron'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { openDb, type Db } from './db.ts'
+import { registerInfo } from './info.ts'
 import { createStore, MAX_STATE_BYTES, validate } from './store.ts'
 import { MEDIA_EXT, playerUrl, SCRIPT_EXT, type Media, type Routine, type RoutineAction, type Shortcut } from './entities.ts'
 
@@ -497,6 +498,14 @@ app.whenReady().then(() => {
     trusted(e)
     const m = mediaById(id)
     return m.path ? localMediaProblem(m) : null
+  })
+  // Focus sessions: pause whatever plays in the media session (widget players and the pop-out window). Fixed code, no input.
+  registerInfo(ipcMain, trusted, db)
+  ipcMain.handle('media:pauseAll', async (e) => {
+    trusted(e)
+    const players = webContents.getAllWebContents().filter((wc) => !wc.isDestroyed() && wc.session === mediaSession)
+    await Promise.all(players.map((wc) => wc.executeJavaScript(`document.querySelectorAll('video,audio').forEach((m) => m.pause())`).catch(() => {})))
+    return players.length
   })
   ipcMain.handle('media:window', (e, id: unknown, onTop: unknown, autoplay: unknown) => {
     trusted(e)

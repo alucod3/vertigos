@@ -17,6 +17,8 @@ import { errMsg, useShowWidget } from './widgets/common.tsx'
 import { applyRun } from './widgets/routine-logic.ts'
 import { useRecords } from './lib/data.ts'
 import type { Entity } from '../electron/entities.ts'
+import { formatNumber, parse } from './lib/calc.ts'
+import { Calculator } from 'lucide-react'
 import { CheckSquare, FileText, FolderKanban, Inbox, Lightbulb, Rocket, Workflow, Zap } from 'lucide-react'
 
 const ICONS: Record<string, LucideIcon> = { home: Home, briefcase: Briefcase, sparkles: Sparkles, search: Search, play: Play, layout: LayoutGrid }
@@ -95,26 +97,27 @@ export default function App() {
   ], [state.workspaces, state.layouts, ws.name, dispatch, undoable, show, routines, toast])
 
   // New widgets go to their own workspace for users whose layout predates them.
-  const openNew = (type: 'creativehub' | 'media' | 'routines', wsId: string) => {
+  const openNew = (type: 'creativehub' | 'media' | 'routines' | 'review' | 'agenda', wsId: string) => {
     dispatch({ type: 'news/seen' })
     const has = state.workspaces.some((x) => x.widgets.some((w) => w.type === type && !w.hidden))
     const home = state.workspaces.find((x) => x.id === wsId)
     if (has || !home) return show(type)
-    const w = widget(type, { size: type === 'routines' ? 'lg' : 'fill', span: 2 })
+    const w = widget(type, { size: ['routines', 'review', 'agenda'].includes(type) ? 'lg' : 'fill', span: type === 'agenda' ? 1 : 2 })
     dispatch({ type: 'widget/add', widget: w, workspaceId: home.id })
     dispatch({ type: 'workspace/activate', id: home.id })
     revealWidget(w.id)
   }
 
   const search = useCallback(async (q: string): Promise<Command[]> => {
+    const calc = await calculate(q)
     const hits = await api.db.search(q)
-    return hits.map((h) => {
+    return [...calc, ...hits.map((h) => {
       const { group, Icon, widget } = FOUND[h.entity]
       const run = h.entity === 'shortcuts'
         ? () => { api.shortcuts.open(h.id).then((r) => { if (!r.ok) toast(`Não abriu: ${r.error}`) }) }
         : () => { show(widget); requestOpen(h.entity, h.id) }
       return { id: `found-${h.id}`, group, label: h.title || '(sem texto)', hint: h.snippet.slice(0, 32), icon: <Icon size={15} />, run }
-    })
+    })]
   }, [show, toast])
 
   if (status === 'loading') return <div className="h-full" />
@@ -190,13 +193,16 @@ export default function App() {
       {state.newsSeen < NEWS_LEVEL && (
         <div role="status" className="flex items-center gap-3 border-b border-line bg-s1 px-4 py-2 text-sm">
           <p className="flex-1 text-muted">
-            <span className="font-medium text-fg">Novidades:</span> Automações: rotinas que abrem programas, pastas, arquivos e sites de uma vez, com atalho global; opção de iniciar com o Windows
+            <span className="font-medium text-fg">Novidades:</span> Revisão do dia; Agenda com o Google Agenda; Clima; Monitor do sistema; tarefas que se repetem; Pomodoro ligado à tarefa (pausa a mídia e soma o tempo); calculadora e conversor no Ctrl+K
+            {state.newsSeen < 5 && "; Automações com atalho global e iniciar com o Windows"}
             {state.newsSeen < 4 && "; Media Center: YouTube, Twitch, podcasts, lives e arquivos locais"}
             {state.newsSeen < 3 && "; Creative Hub, seu swipe file"}
             {state.newsSeen < 2 && "; Captura rápida (Ctrl+Shift+Espaço), Caixa de entrada, Tarefas, Projetos, Notas e Quick Access"}.
             {" "}Seu layout foi mantido; adicione o que quiser.
           </p>
-          <Button variant="primary" className="h-7 shrink-0 px-2 text-xs" onClick={() => openNew('routines', 'work')}>Abrir Automações</Button>
+          <Button variant="primary" className="h-7 shrink-0 px-2 text-xs" onClick={() => openNew('review', 'home')}>Abrir Revisão do dia</Button>
+          <Button variant="ghost" className="h-7 shrink-0 px-2 text-xs" onClick={() => openNew('agenda', 'home')}>Agenda</Button>
+          {state.newsSeen < 5 && <Button variant="ghost" className="h-7 shrink-0 px-2 text-xs" onClick={() => openNew('routines', 'work')}>Automações</Button>}
           {state.newsSeen < 4 && <Button variant="ghost" className="h-7 shrink-0 px-2 text-xs" onClick={() => openNew('media', 'media')}>Media Center</Button>}
           {state.newsSeen < 3 && <Button variant="ghost" className="h-7 shrink-0 px-2 text-xs" onClick={() => openNew('creativehub', 'creative')}>Creative Hub</Button>}
           <Button variant="ghost" className="h-7 shrink-0 px-2 text-xs" onClick={() => { dispatch({ type: "news/seen" }); setAdding(true) }}>Outros widgets</Button>
@@ -289,4 +295,23 @@ const FOUND: Record<Entity, { group: string; Icon: LucideIcon; widget: 'inbox' |
   swipes: { group: 'Creative Hub', Icon: Lightbulb, widget: 'creativehub' },
   media: { group: 'Media Center', Icon: Play, widget: 'media' },
   routines: { group: 'Automações', Icon: Workflow, widget: 'routines' },
+}
+
+/** The palette's calculator: math, units and currency. Enter copies the result. */
+async function calculate(q: string): Promise<Command[]> {
+  const c = parse(q)
+  if (!c) return []
+  const icon = <Calculator size={15} />
+  const copy = (text: string) => () => { api.copyText(text).catch(() => {}) }
+  if (c.kind === 'number') {
+    const text = formatNumber(c.value) + (c.unit ? ` ${c.unit}` : '')
+    return [{ id: 'calc', group: 'Calculadora', label: `= ${text}`, hint: 'Enter copia', icon, run: copy(text) }]
+  }
+  try {
+    const { rate, date } = await api.info.rate(c.from, c.to)
+    const text = `${(c.amount * rate).toLocaleString('pt-BR', { style: 'currency', currency: c.to })}`
+    return [{ id: 'calc', group: 'Câmbio', label: `= ${text}`, hint: date ? `cotação de ${date.split('-').reverse().join('/')}` : '', icon, run: copy(text) }]
+  } catch (e) {
+    return [{ id: 'calc', group: 'Câmbio', label: `Sem cotação: ${errMsg(e)}`, icon, run: () => {} }]
+  }
 }
