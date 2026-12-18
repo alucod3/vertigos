@@ -100,7 +100,6 @@ export default function TimerWidget({ w, set }: WidgetProps) {
 
       <div className="flex flex-1 flex-col items-center justify-center">
         <div
-          aria-live="polite"
           className={`font-semibold tabular-nums tracking-tight text-[2.8rem] leading-none ${s.done && !isRunning ? 'text-accent' : ''}`}
         >
           {display}

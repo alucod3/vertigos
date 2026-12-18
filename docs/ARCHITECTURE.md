@@ -103,6 +103,18 @@ scripts/smoke.mjs  teste ponta a ponta do app desktop real via DevTools Protocol
 - `MessengerHost` mantém o webview fora dos workspaces e o posiciona sobre o espaço do widget a cada quadro; fora da tela fica invisível mas rodando (notificações e não lidas pelo título da página).
 - Sair da conta: confirmação do sistema e limpeza só daquela sessão.
 
+## Módulos, layout e temas (0.3)
+
+- `prefs.removed` lista os módulos desinstalados; `installed()` (registry) filtra o que aparece em widgets, Ctrl+K e hosts. Instalações novas começam sem WhatsApp, Telegram, Música e Ditado. As funções que não são widgets ficam em `FEATURES`.
+- Modo ajustes (`state/layoutEdit.ts`): fora dele não há arraste nem alça; o redimensionamento escolhe o tamanho mais próximo (`nearestSize`) e a largura (meia ou inteira).
+- Temas: os componentes só usam tokens (`--color-*`); `[data-theme]` no `<html>` troca os valores. Todo texto passa de 4,5:1 em todas as superfícies.
+- Mensageiros: o webview segue o espaço do widget por eventos (ResizeObserver, scroll, resize) em vez de a cada quadro; CPU com mensageiros visíveis caiu de ~7% para ~3,7% de um núcleo.
+
+## Música e Ditado (0.3)
+
+- Música: um único processo PowerShell (WinRT `GlobalSystemMediaTransportControlsSessionManager`) aberto sob demanda e fechado após 60 s sem uso; só comandos de uma lista fixa. YouTube toca num webview fora da tela (`MusicHost`); Spotify não roda no Electron sem Widevine, então abre no app via `spotify:`.
+- Ditado: o Handy (MIT) é um programa à parte; o VertigOS só o encontra nos caminhos de instalação, o inicia com `--start-hidden`, lê os atalhos de `settings_store.json` e o histórico de `history.db` (somente leitura). Nada é escrito nos arquivos dele.
+
 ## Segurança
 
 `contextIsolation`, `sandbox`, `nodeIntegration: false`; preload expõe uma API pequena (estado, `db`, `shortcuts`, `capture`, monitores, link externo, copiar texto); todo IPC confere a origem do frame e valida o payload (objeto versionado, máx. 5 MB; links só http/https); navegação para fora do app bloqueada; `window.open` vira navegador externo; CSP `script-src 'self'` no build; instância única.

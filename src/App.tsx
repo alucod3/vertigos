@@ -1,6 +1,9 @@
-import { Briefcase, Command as CmdIcon, Home, LayoutGrid, Layers, Play, Plus, Search, Settings, Sparkles, Timer as TimerIcon, X, type LucideIcon } from 'lucide-react'
+import { Palette, Store, Lock, LockOpen, Briefcase, Command as CmdIcon, Home, LayoutGrid, Layers, Play, Plus, Search, Settings, Sparkles, Timer as TimerIcon, X, type LucideIcon } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createFrom, quickCommands, WS_ICONS } from './components/palette-pages.tsx'
+import { toggleEditing, setEditing, useEditing } from './state/layoutEdit.ts'
+import { ModuleStore, setStoreOpen } from './components/ModuleStore.tsx'
+import { MusicHost } from './components/MusicHost.tsx'
 import { MessengerHost, SERVICES, useUnread, type Service } from './components/MessengerHost.tsx'
 import { AddWidgetDialog, addWidgetOfType, revealWidget } from './components/AddWidgetDialog.tsx'
 import { CommandPalette, type Command } from './components/CommandPalette.tsx'
@@ -8,9 +11,9 @@ import { Onboarding } from './components/Onboarding.tsx'
 import { SystemDrawer, type SystemTab } from './components/SystemDrawer.tsx'
 import { Button, IconButton, Kbd } from './components/ui.tsx'
 import { WorkspaceView } from './components/WorkspaceView.tsx'
-import { activeWorkspace, NEWS_LEVEL, widget } from './state/model.ts'
+import { activeWorkspace, NEWS_LEVEL, widget, THEMES } from './state/model.ts'
 import { useStore } from './state/store.tsx'
-import { WIDGETS } from './widgets/registry.ts'
+import { installed } from './widgets/registry.ts'
 import * as T from './widgets/timer-logic.ts'
 import { useNow } from './lib/useNow.ts'
 import { api, isDesktop } from './lib/api.ts'
@@ -33,19 +36,24 @@ export default function App() {
   const [system, setSystem] = useState<SystemTab | null>(null)
   const [banner, setBanner] = useState(true)
   const ws = activeWorkspace(state)
-  const { accent, scale, reduceMotion } = state.prefs
+  const { accent, scale, reduceMotion, theme } = state.prefs
 
   useEffect(() => {
     const r = document.documentElement
+    r.dataset.theme = theme
     r.style.setProperty('--accent', accent)
     r.style.setProperty('--ui-scale', String(scale))
     r.classList.toggle('reduce-motion', reduceMotion)
-  }, [accent, scale, reduceMotion])
+  }, [accent, scale, reduceMotion, theme])
 
   // Switching workspace unmounts the old panel; if focus was there, hand it to the active tab instead of <body>.
   useEffect(() => {
     if (document.activeElement === document.body) document.querySelector<HTMLElement>('[role=tab][aria-selected=true]')?.focus()
   }, [ws.id])
+
+  // Função Ditado: while installed, keep Handy running (hidden) so its shortcut works in any program.
+  const dictation = !state.prefs.removed.includes('dictation')
+  useEffect(() => { if (dictation && isDesktop) api.dictation.ensure().catch(() => {}) }, [dictation])
 
   // App-level shortcuts. Ctrl+K works everywhere, even while typing.
   useEffect(() => {
@@ -64,6 +72,7 @@ export default function App() {
       if (k === 'k') { e.preventDefault(); setPalette((p) => !p) }
       else if (k === ',') { e.preventDefault(); setSystem('general') }
       else if (k === 'a' && e.shiftKey) { e.preventDefault(); setAdding(true) }
+      else if (k === 'l' && e.shiftKey) { e.preventDefault(); toggleEditing() }
       else if (k === 'tab') { e.preventDefault(); go(i + (e.shiftKey ? -1 : 1)) }
       else if (/^[1-9]$/.test(k) && !e.shiftKey) {
         const target = state.workspaces[Number(k) - 1]
@@ -86,6 +95,9 @@ export default function App() {
 
   const commands = useMemo<Command[]>(() => [
     ...quickCommands(ctx),
+    { id: 'layout-edit', group: 'Ações rápidas', label: 'Ajustar layout (mover e redimensionar)', keywords: 'editar mover arrastar redimensionar tamanho desbloquear organizar', icon: <LockOpen size={15} />, hint: 'Ctrl+Shift+L', run: () => setEditing(true) },
+    ...THEMES.map((t) => ({ id: `theme-${t.id}`, group: 'Aparência', label: `Tema: ${t.label}`, keywords: `tema theme aparencia cores ${({ dark: 'escuro dark', oled: 'oled preto black amoled', light: 'claro light branco dia' })[t.id]}`, icon: <Palette size={15} />, hint: state.prefs.theme === t.id ? 'atual' : undefined, run: () => dispatch({ type: 'prefs/set', patch: { theme: t.id } }) })),
+    { id: 'layout-lock', group: 'Ações rápidas', label: 'Bloquear layout', keywords: 'travar concluir fixar', icon: <Lock size={15} />, run: () => setEditing(false) },
     ...(isDesktop ? (routines ?? []).map((r) => ({
       id: `run-${r.id}`, group: 'Automações', label: `Executar rotina: ${r.name}`, keywords: 'run executar automação rotina abrir', icon: <Workflow size={15} />,
       run: () => { api.routines.run(r.id).then((res) => applyRun(res, dispatch, toast, state.workspaces.map((w) => w.id)), (e) => toast(errMsg(e))) },
@@ -94,10 +106,9 @@ export default function App() {
       const I = ICONS[w.icon] ?? LayoutGrid
       return { id: `ws-${w.id}`, group: 'Workspaces', label: `Ir para ${w.name}`, keywords: 'go switch abrir trocar workspace', icon: <I size={15} />, hint: i < 9 ? `Ctrl+${i + 1}` : undefined, run: () => dispatch({ type: 'workspace/activate', id: w.id }) }
     }),
-    ...WIDGETS.map((d) => ({ id: `add-${d.type}`, group: 'Widgets', label: `Adicionar ${d.name} em ${ws.name}`, keywords: `add new novo widget ${d.type}`, icon: <d.icon size={15} />, run: () => addWidgetOfType(dispatch, d.type) })),
+    ...installed(state.prefs.removed).map((d) => ({ id: `add-${d.type}`, group: 'Widgets', label: `Adicionar ${d.name} em ${ws.name}`, keywords: `add new novo widget ${d.type}`, icon: <d.icon size={15} />, run: () => addWidgetOfType(dispatch, d.type) })),
     ...state.layouts.map((l) => ({ id: `lay-${l.id}`, group: 'Layouts', label: `Aplicar layout "${l.name}" em ${ws.name}`, keywords: 'apply load carregar usar', icon: <Layers size={15} />, run: () => undoable({ type: 'layout/apply', id: l.id }, `"${l.name}" aplicado em ${ws.name}.`) })),
     { id: 'lay-save', group: 'Layouts', label: `Salvar ${ws.name} como layout…`, keywords: 'save snapshot guardar', icon: <Layers size={15} />, run: () => setSystem('layouts') },
-    { id: 'ws-new', group: 'Sistema', label: 'Novo workspace…', keywords: 'new create criar add', icon: <Plus size={15} />, run: () => setSystem('workspaces') },
     { id: 'sys', group: 'Sistema', label: 'Preferências', keywords: 'settings preferences config configurações tema theme cor accent escala scale zoom', icon: <Settings size={15} />, hint: 'Ctrl+,', run: () => setSystem('general') },
     { id: 'monitor', group: 'Sistema', label: 'Escolher monitor', keywords: 'display screen tela monitor vertical', icon: <Settings size={15} />, run: () => setSystem('general') },
     { id: 'data', group: 'Sistema', label: 'Dados e atalhos de teclado', keywords: 'shortcuts keyboard data storage backup', icon: <Settings size={15} />, run: () => setSystem('data') },
@@ -148,6 +159,8 @@ export default function App() {
         <div className="flex-1" />
         <div className="no-drag flex items-center gap-0.5">
           <IconButton label="Adicionar widget (Ctrl+Shift+A)" onClick={() => setAdding(true)}><Plus size={17} /></IconButton>
+          <LayoutLock />
+          <IconButton label="Loja de módulos" onClick={() => setStoreOpen(true)}><Store size={16} /></IconButton>
           <IconButton label="Layouts" onClick={() => setSystem('layouts')}><Layers size={16} /></IconButton>
           <IconButton label="Sistema (Ctrl+,)" onClick={() => setSystem('general')}><Settings size={16} /></IconButton>
         </div>
@@ -186,9 +199,9 @@ export default function App() {
       </nav>
 
       {loadInfo?.problem && banner && (
-        <div role="alert" className="flex items-start gap-3 border-b border-line bg-[#2a2210] px-4 py-2 text-sm">
+        <div role="alert" className="flex items-start gap-3 border-b border-line bg-warn-bg px-4 py-2 text-sm">
           <div className="flex-1">
-            <p className="font-medium text-[#f5c86b]">{loadInfo.source === 'backup' ? 'Recuperamos seus dados do backup.' : 'Não foi possível ler os dados salvos.'}</p>
+            <p className="font-medium text-warn">{loadInfo.source === 'backup' ? 'Recuperamos seus dados do backup.' : 'Não foi possível ler os dados salvos.'}</p>
             <p className="text-muted">
               {loadInfo.source === 'backup'
                 ? 'O banco de dados estava danificado. Seus dados voltaram ao backup diário mais recente; o que foi alterado depois dele pode ter se perdido. O arquivo danificado foi guardado para diagnóstico.'
@@ -202,11 +215,12 @@ export default function App() {
       {state.newsSeen < NEWS_LEVEL && (
         <div role="status" className="flex items-center gap-3 border-b border-line bg-s1 px-4 py-2 text-sm">
           <p className="flex-1 text-muted">
-            <span className="font-medium text-fg">Novidades:</span> WhatsApp e Telegram dentro do app; Ctrl+K cria widgets, workspaces, tarefas e notas direto do que você digita; Revisão do dia; Agenda com o Google Agenda; Clima; Monitor do sistema; tarefas que se repetem; Pomodoro ligado à tarefa (pausa a mídia e soma o tempo); calculadora e conversor no Ctrl+K
+            <span className="font-medium text-fg">Novidades:</span> Loja de módulos (instale ou remova widgets e funções); modo ajustes para arrastar e redimensionar (Ctrl+Shift+L); temas Escuro, OLED e Claro; Música (Spotify e playlists do YouTube tocando enquanto você trabalha); Ditado com o Handy no computador inteiro
+            {state.newsSeen < 6 && "; WhatsApp e Telegram dentro do app; Ctrl+K cria widgets, workspaces, tarefas e notas direto do que você digita; Revisão do dia; Agenda com o Google Agenda; Clima; Monitor do sistema; tarefas que se repetem; Pomodoro ligado à tarefa (pausa a mídia e soma o tempo); calculadora e conversor no Ctrl+K"}
             {state.newsSeen < 5 && "; Automações com atalho global e iniciar com o Windows"}
             {state.newsSeen < 4 && "; Media Center: YouTube, Twitch, podcasts, lives e arquivos locais"}
             {state.newsSeen < 3 && "; Creative Hub, seu swipe file"}
-            {state.newsSeen < 2 && "; Captura rápida (Ctrl+Shift+Espaço), Caixa de entrada, Tarefas, Projetos, Notas e Quick Access"}.
+            {state.newsSeen < 2 && "; Captura rápida (Ctrl+Shift+Espaço), Caixa de entrada, Tarefas, Projetos, Notas e Acesso rápido"}.
             {" "}Seu layout foi mantido; adicione o que quiser.
           </p>
           <Button variant="primary" className="h-7 shrink-0 px-2 text-xs" onClick={() => openNew('review', 'home')}>Abrir Revisão do dia</Button>
@@ -221,6 +235,7 @@ export default function App() {
 
       <WorkspaceView key={ws.id} ws={ws} onAddWidget={() => setAdding(true)} />
       <MessengerHost />
+      <MusicHost />
 
       <footer className="flex h-7 shrink-0 items-center gap-3 border-t border-line px-3 text-xs text-faint">
         <SaveIndicator />
@@ -231,6 +246,7 @@ export default function App() {
 
       <CommandPalette open={palette} onClose={() => setPalette(false)} commands={commands} search={search} create={create} />
       <AddWidgetDialog open={adding} onClose={() => setAdding(false)} />
+      <ModuleStore />
       <SystemDrawer tab={system} onTab={setSystem} onClose={() => setSystem(null)} />
     </Shell>
   )
@@ -264,7 +280,7 @@ function SaveIndicator() {
   const { status, saveError } = useStore()
   const look = {
     loading: ['bg-faint', 'Carregando'],
-    saving: ['bg-[#f5c86b]', 'Salvando…'],
+    saving: ['bg-warn', 'Salvando…'],
     saved: ['bg-ok', 'Salvo'],
     error: ['bg-danger', 'Não salvo: tentando de novo'],
   }[status]
@@ -280,7 +296,7 @@ function Shell({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex h-full flex-col">
       {children}
-      <div aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-10 z-50 flex flex-col items-center gap-2 px-3">
+      <div aria-live="polite" className="pointer-events-none fixed bottom-10 right-3 z-50 flex max-w-sm flex-col items-end gap-2">
         {toasts.map((t) => (
           <div key={t.id} className="anim-in pointer-events-auto flex max-w-full items-center gap-3 rounded-lg border border-line-strong bg-s3 py-2 pl-3 pr-2 text-sm shadow-xl shadow-black/40">
             <span className="min-w-0">{t.message}</span>
@@ -302,7 +318,7 @@ const FOUND: Record<Entity, { group: string; Icon: LucideIcon; widget: 'inbox' |
   notes: { group: 'Notas', Icon: FileText, widget: 'notes' },
   projects: { group: 'Projetos', Icon: FolderKanban, widget: 'projects' },
   inbox: { group: 'Caixa de entrada', Icon: Inbox, widget: 'inbox' },
-  shortcuts: { group: 'Quick Access', Icon: Rocket, widget: 'quickaccess' },
+  shortcuts: { group: 'Acesso rápido', Icon: Rocket, widget: 'quickaccess' },
   swipes: { group: 'Creative Hub', Icon: Lightbulb, widget: 'creativehub' },
   media: { group: 'Media Center', Icon: Play, widget: 'media' },
   routines: { group: 'Automações', Icon: Workflow, widget: 'routines' },
@@ -333,4 +349,14 @@ function UnreadChips({ onOpen }: { onOpen: (s: Service) => void }) {
   return <>{[...unread].filter(([, n]) => n > 0).map(([s, n]) => (
     <button key={s} onClick={() => onOpen(s)} className="rounded bg-accent/15 px-1.5 text-accent hover:bg-accent/25">{SERVICES[s].name} {n}</button>
   ))}</>
+}
+
+/** Locked by default; open to drag and resize widgets. */
+function LayoutLock() {
+  const editing = useEditing()
+  return (
+    <IconButton label={editing ? 'Concluir ajustes e bloquear o layout (Ctrl+Shift+L)' : 'Ajustar layout: mover e redimensionar (Ctrl+Shift+L)'} aria-pressed={editing} onClick={toggleEditing}>
+      {editing ? <LockOpen size={16} className="text-accent" /> : <Lock size={16} />}
+    </IconButton>
+  )
 }

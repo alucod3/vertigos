@@ -62,7 +62,7 @@ export default function QuickAccessWidget() {
     <div className="flex h-full flex-col">
       <DataGate items={items} error={error} retry={retry}>
         {sorted.length === 0 ? (
-          <div className="flex flex-1 flex-col items-center justify-center gap-2 p-4 text-center text-sm text-faint">
+          <div className="flex flex-1 flex-col items-center justify-start gap-2 p-4 pt-10 text-center text-sm text-faint">
             <p>Seus sites, pastas, arquivos e programas a um clique.</p>
             <Button onClick={() => setEditing('new')}><Plus size={14} /> Adicionar atalho</Button>
           </div>

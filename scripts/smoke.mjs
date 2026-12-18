@@ -91,7 +91,7 @@ await check('M2 a daily backup exists and already holds the imported state', asy
 })
 await check('A2 renderer is isolated (no Node, only the bridge)', async () => {
   assert.equal(await app.evaluate(`typeof require + '|' + typeof process`), 'undefined|undefined')
-  assert.equal(await app.evaluate(`Object.keys(window.vertigos).sort().join()`), 'backups,calendar,capture,copyText,db,diag,info,listDisplays,load,media,messenger,openExternal,platform,routines,save,saveSync,shortcuts,system,useDisplay')
+  assert.equal(await app.evaluate(`Object.keys(window.vertigos).sort().join()`), 'backups,calendar,capture,copyText,db,diag,dictation,info,listDisplays,load,media,messenger,music,openExternal,platform,routines,save,saveSync,shortcuts,system,useDisplay')
 })
 await check('A3 CSP is set in the built page', async () => assert.match(await app.evaluate(`document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.content ?? ''`), /script-src 'self'/))
 await check('A5 IPC rejects invalid state and unknown record types', async () => {

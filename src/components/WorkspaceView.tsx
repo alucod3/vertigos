@@ -1,4 +1,5 @@
-import { LayoutGrid, Plus } from 'lucide-react'
+import { Check, LayoutGrid, Plus } from 'lucide-react'
+import { setEditing, useEditing } from '../state/layoutEdit.ts'
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { bento, fixedRem, MIN_REM, sectionSize, weight } from './bento.ts'
 import type { Workspace } from '../state/model.ts'
@@ -20,6 +21,14 @@ export function WorkspaceView({ ws, onAddWidget }: { ws: Workspace; onAddWidget:
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [focusId])
+  const editing = useEditing()
+  // Esc also finishes adjusting.
+  useEffect(() => {
+    if (!editing) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('dialog[open]')) setEditing(false) }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [editing])
   const scroller = useRef<HTMLDivElement>(null)
   const [cols, setCols] = useState(1)
   const [dragId, setDragId] = useState<string>()
@@ -39,7 +48,8 @@ export function WorkspaceView({ ws, onAddWidget }: { ws: Workspace; onAddWidget:
     return () => { scrollPos.set(ws.id, el.scrollTop) }
   }, [ws.id])
 
-  const visible = ws.widgets.map((w, i) => ({ w, i })).filter((x) => !x.w.hidden)
+  const removed = state.prefs.removed
+  const visible = ws.widgets.map((w, i) => ({ w, i })).filter((x) => !x.w.hidden && !removed.includes(x.w.type))
   const focused = visible.find((x) => x.w.id === focusId)
 
   const frame = (k: number, fitStyle?: CSSProperties) => {
@@ -90,6 +100,13 @@ export function WorkspaceView({ ws, onAddWidget }: { ws: Workspace; onAddWidget:
   }
 
   return (
+    <>
+    {editing && (
+      <div role="status" className="flex shrink-0 items-center gap-3 border-b border-accent/40 bg-accent/10 px-3 py-1.5 text-sm">
+        <span className="min-w-0 flex-1 text-muted"><span className="font-medium text-fg">Modo ajustes.</span> Arraste pelo título para mudar de lugar; puxe o canto ◢ para mudar o tamanho.</span>
+        <Button variant="primary" onClick={() => setEditing(false)}><Check size={15} /> Concluir <span className="text-xs opacity-70">Esc</span></Button>
+      </div>
+    )}
     <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto" role="tabpanel" aria-label={ws.name}>
       {visible.length === 0 ? (
         <div className="flex h-full flex-col items-center justify-center gap-3 p-8 text-center">
@@ -118,5 +135,6 @@ export function WorkspaceView({ ws, onAddWidget }: { ws: Workspace; onAddWidget:
         </div>
       )}
     </div>
+    </>
   )
 }

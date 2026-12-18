@@ -10,7 +10,7 @@ export type Section<W> = { kind: 'band'; item: W } | { kind: 'cols'; columns: W[
 /** rem. Fixed: header + content of a small widget, or the header alone when collapsed. */
 const FIXED: Partial<Record<WidgetSize, number>> = { sm: 10 }
 export const HEADER_REM = 2.5
-const WEIGHT: Record<WidgetSize, number> = { sm: 10, md: 17, lg: 26, xl: 38, fill: 60 }
+export const WEIGHT: Record<WidgetSize, number> = { sm: 10, md: 17, lg: 26, xl: 38, fill: 60 }
 /** Below this a flexible widget is unusable; the page scrolls instead of squeezing it further. */
 export const MIN_REM = 9
 

@@ -1,9 +1,10 @@
 import { Check, Monitor, Pencil, Plus, RefreshCw, Save, Trash2, Upload, X } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { api, isDesktop, type CaptureShortcut, type Diagnostics, type DisplayInfo } from '../lib/api.ts'
-import { ACCENTS, activeWorkspace } from '../state/model.ts'
+import { ACCENTS, activeWorkspace, THEMES } from '../state/model.ts'
 import { useStore } from '../state/store.tsx'
 import { SHORTCUTS } from './shortcuts.ts'
+import { save } from '../lib/data.ts'
 import { Button, IconButton, Kbd, Modal, TextInput } from './ui.tsx'
 
 export type SystemTab = 'general' | 'workspaces' | 'layouts' | 'data'
@@ -143,6 +144,8 @@ function General() {
           <StartAtLogin />
         </Section>
       )}
+      {!state.prefs.removed.includes('dictation') && <Section title="Ditado (Handy)" hint="Função do computador inteiro. Instale ou remova na Loja de módulos."><Dictation /></Section>}
+      <Section title="Tema"><ThemePicker /></Section>
       <Section title="Cor de destaque"><AccentPicker /></Section>
       <Section title="Escala da interface" hint="Aumente em monitores 1440p ou com DPI alto.">
         <div className="flex items-center gap-3">
@@ -412,6 +415,71 @@ function CaptureKey() {
       </div>
       {cur && !cur.registered && !msg && <p className="text-xs text-danger">Inativo: {cur.error}</p>}
       {msg && <p className="text-xs text-muted" role="status">{msg}</p>}
+    </div>
+  )
+}
+
+function ThemePicker() {
+  const { state, dispatch } = useStore()
+  return (
+    <div role="group" aria-label="Tema" className="flex rounded-lg border border-line p-0.5 text-sm">
+      {THEMES.map((t) => (
+        <button key={t.id} aria-pressed={state.prefs.theme === t.id} onClick={() => dispatch({ type: 'prefs/set', patch: { theme: t.id } })}
+          className={`flex-1 rounded-md px-2.5 py-1.5 ${state.prefs.theme === t.id ? 'bg-s3 text-fg' : 'text-muted hover:text-fg'}`}>{t.label}</button>
+      ))}
+    </div>
+  )
+}
+
+/** State of the Ditado function, Handy's own shortcuts, and the latest dictations (to send to the inbox). */
+function Dictation() {
+  const { toast } = useStore()
+  const [st, setSt] = useState<Awaited<ReturnType<typeof api.dictation.status>>>()
+  const [items, setItems] = useState<{ id: number; at: number; text: string }[]>([])
+  useEffect(() => {
+    let alive = true
+    const load = () => Promise.all([api.dictation.status(), api.dictation.history(5)]).then(([s, h]) => { if (alive) { setSt(s); setItems(h) } }, () => {})
+    load()
+    const id = setInterval(load, 3000)
+    return () => { alive = false; clearInterval(id) }
+  }, [])
+  if (!st) return <p className="text-sm text-faint">Verificando o Handy…</p>
+  if (!st.installed) {
+    return (
+      <div className="flex flex-col items-start gap-2 text-sm">
+        <p className="text-muted">O Handy não está instalado. Ele é gratuito, de código aberto e transcreve no seu computador.</p>
+        <Button variant="primary" onClick={() => api.dictation.install()}>Baixar o Handy</Button>
+        <p className="text-xs text-faint">Ou no terminal: <code className="rounded bg-s3 px-1">winget install cjpais.Handy</code></p>
+      </div>
+    )
+  }
+  const b = st.bindings
+  return (
+    <div className="flex flex-col gap-3 text-sm">
+      <p className="flex items-center gap-2">
+        <span className={`size-2 rounded-full ${st.running ? 'bg-ok' : 'bg-warn'}`} />
+        {st.running ? 'Ativo no computador inteiro' : 'O Handy não está aberto'}
+        {!st.running && <Button className="ml-auto" onClick={() => api.dictation.ensure().then(() => toast('Abrindo o Handy…'))}>Abrir agora</Button>}
+      </p>
+      <p className="text-muted">
+        Em qualquer programa: <Kbd>{b?.transcribe ?? 'Ctrl+Espaço'}</Kbd> começa, fale, aperte de novo e o texto aparece onde está o cursor.
+        {b?.cancel && <> <Kbd>{b.cancel}</Kbd> cancela.</>}
+      </p>
+      {b?.postProcess && b.postProcess === 'Ctrl+Shift+Espaço' && <p className="text-xs text-warn">O Handy usa Ctrl+Shift+Espaço, o mesmo atalho padrão da Captura rápida. Troque um dos dois (a captura, aqui em cima; o Handy, nas configurações dele).</p>}
+      <div className="flex gap-2"><Button onClick={() => api.dictation.openHandy()}>Configurações do Handy (modelo, idioma, atalhos)</Button></div>
+      {items.length > 0 && (
+        <div>
+          <p className="mb-1 text-xs font-medium uppercase tracking-wide text-faint">Últimos ditados</p>
+          <ul className="flex flex-col gap-1">
+            {items.map((it) => (
+              <li key={it.id} className="flex items-start gap-2 rounded-md border border-line p-2">
+                <p className="min-w-0 flex-1 text-sm">{it.text}<span className="block text-xs text-faint">{new Date(it.at).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</span></p>
+                <Button className="shrink-0" onClick={() => save('inbox', { text: it.text }).then(() => toast('Na Caixa de entrada.'), (e) => toast(String(e)))}>Caixa de entrada</Button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </div>
   )
 }

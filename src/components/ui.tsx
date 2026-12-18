@@ -4,7 +4,7 @@ type BtnProps = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' 
 
 export function Button({ variant = 'subtle', className = '', ...p }: BtnProps) {
   const look = {
-    primary: 'bg-accent text-black/90 hover:brightness-110',
+    primary: 'bg-accent text-on-accent hover:brightness-110',
     subtle: 'bg-s3 text-fg hover:bg-line-strong',
     ghost: 'text-muted hover:bg-s3 hover:text-fg',
     danger: 'bg-danger/15 text-danger hover:bg-danger/25',
@@ -32,7 +32,7 @@ export function IconButton({ label, size = 'md', className = '', children, ...p 
 }
 
 export const Kbd = ({ children }: { children: ReactNode }) => (
-  <kbd className="rounded border border-line-strong bg-s2 px-1.5 py-px font-sans text-[0.75rem] text-muted">{children}</kbd>
+  <kbd className="rounded border border-line-strong bg-s2 px-1.5 py-px font-sans text-[0.8125rem] text-muted">{children}</kbd>
 )
 
 export type MenuItem =
@@ -114,7 +114,7 @@ export function Menu({ trigger, items, label }: { trigger: ReactNode; items: Men
             it === 'separator' ? (
               <div key={i} className="my-1 h-px bg-line" />
             ) : 'heading' in it ? (
-              <div key={i} className="px-2 pb-1 pt-1.5 text-[0.75rem] font-medium uppercase tracking-wide text-faint">{it.heading}</div>
+              <div key={i} className="px-2 pb-1 pt-1.5 text-[0.8125rem] font-medium uppercase tracking-wide text-faint">{it.heading}</div>
             ) : (
               <button
                 key={i}

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 import { isDesktop } from '../lib/api.ts'
 import { useStore } from '../state/store.tsx'
+import { useEditing } from '../state/layoutEdit.ts'
 
 // WhatsApp and Telegram must keep running (messages, notifications, unread count) while their widget is in another
 // workspace, collapsed or off screen. So their <webview> lives here, once, outside the workspaces, and is laid over
@@ -42,7 +43,7 @@ export const unreadFromTitle = (title: string) => Number(title.match(/\((\d+)\)/
 
 export function MessengerHost() {
   const { state } = useStore()
-  const active = (Object.keys(SERVICES) as Service[]).filter((s) => state.workspaces.some((ws) => ws.widgets.some((w) => w.type === s && !w.hidden)))
+  const active = (Object.keys(SERVICES) as Service[]).filter((s) => !state.prefs.removed.includes(s) && state.workspaces.some((ws) => ws.widgets.some((w) => w.type === s && !w.hidden)))
   if (!isDesktop) return null
   return <>{active.map((s) => <View key={s} service={s} />)}</>
 }
@@ -51,29 +52,33 @@ function View({ service }: { service: Service }) {
   const box = useRef<HTMLDivElement>(null)
   const view = useRef<HTMLElement & { reload(): void }>(null)
   const [, setTick] = useState(0)
+  const editing = useEditing()
   useEffect(() => subscribe(() => setTick((n) => n + 1)), [])
 
-  // Follow the slot every frame while it exists: widgets above it can grow, collapse or scroll without resizing it.
+  // Follow the slot on resize and scroll (plus a light check while it is on screen, for moves that resize nothing).
+  // Not every frame: that kept a CPU core busy for nothing.
+  const slot = slots.get(service)
   useEffect(() => {
-    let raf = 0
+    const el = box.current!
     let last = ''
     const follow = () => {
-      const slot = slots.get(service)
-      const el = box.current
-      if (el) {
-        const r = slot?.getBoundingClientRect()
-        const key = r && r.width > 0 && r.height > 0 ? `${r.left},${r.top},${r.width},${r.height}` : 'hidden'
-        if (key !== last) {
-          last = key
-          if (key === 'hidden') Object.assign(el.style, { visibility: 'hidden', pointerEvents: 'none' })
-          else Object.assign(el.style, { visibility: 'visible', pointerEvents: 'auto', left: `${r!.left}px`, top: `${r!.top}px`, width: `${r!.width}px`, height: `${r!.height}px` })
-        }
-      }
-      raf = requestAnimationFrame(follow)
+      const r = slot?.isConnected ? slot.getBoundingClientRect() : undefined
+      const key = r && r.width > 0 && r.height > 0 ? `${r.left},${r.top},${r.width},${r.height}` : 'hidden'
+      if (key === last) return
+      last = key
+      if (key === 'hidden') Object.assign(el.style, { visibility: 'hidden', pointerEvents: 'none' })
+      else Object.assign(el.style, { visibility: 'visible', pointerEvents: 'auto', left: `${r!.left}px`, top: `${r!.top}px`, width: `${r!.width}px`, height: `${r!.height}px` })
     }
-    raf = requestAnimationFrame(follow)
-    return () => cancelAnimationFrame(raf)
-  }, [service])
+    follow()
+    if (!slot) return
+    const ro = new ResizeObserver(follow)
+    ro.observe(slot)
+    ro.observe(document.documentElement)
+    window.addEventListener('scroll', follow, true)
+    window.addEventListener('resize', follow)
+    const id = setInterval(() => { if (!document.hidden) follow() }, 400)
+    return () => { ro.disconnect(); window.removeEventListener('scroll', follow, true); window.removeEventListener('resize', follow); clearInterval(id) }
+  }, [service, slot])
 
   useEffect(() => {
     const v = view.current!
@@ -87,7 +92,7 @@ function View({ service }: { service: Service }) {
   }, [service])
 
   return (
-    <div ref={box} data-messenger={service} className="fixed z-10 overflow-hidden rounded-b-xl" style={{ visibility: 'hidden', left: 0, top: 0, width: 1, height: 1 }}>
+    <div ref={box} data-messenger={service} className={`fixed z-10 overflow-hidden rounded-b-xl ${editing ? 'pointer-events-none! opacity-40' : ''}`} style={{ visibility: 'hidden', left: 0, top: 0, width: 1, height: 1 }}>
       <webview ref={view} src={SERVICES[service].url} partition={`persist:${service}`} className="flex h-full w-full" />
     </div>
   )

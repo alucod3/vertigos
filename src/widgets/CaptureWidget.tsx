@@ -20,7 +20,7 @@ export default function CaptureWidget() {
       <div className="mt-auto flex items-center justify-between gap-2 pb-2 text-xs text-faint">
         <span className="truncate">
           {key?.registered && <>De qualquer programa: <Kbd>{pretty(key.accelerator)}</Kbd></>}
-          {key && !key.registered && <span className="text-danger">Atalho global indisponível: {key.error}</span>}
+          {key && !key.registered && <span className="text-warn">Atalho global em uso por outro programa. Troque em Sistema › Geral.</span>}
         </span>
         <Button variant="ghost" className="h-7 shrink-0 px-2 text-xs" onClick={() => show('inbox')}>
           <Inbox size={13} /> Caixa de entrada{items?.length ? ` (${items.length})` : ''}

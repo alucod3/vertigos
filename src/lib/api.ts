@@ -100,7 +100,30 @@ type Bridge = {
     stats(): Promise<SystemStats>
   }
   /** Asks in a system dialog, then clears that service's saved session. False when cancelled. */
-  messenger: { logout(service: 'whatsapp' | 'telegram'): Promise<boolean> }
+  /** Voice to text through the user's own Handy app (offline). */
+  dictation: {
+    /** bindings: Handy's own shortcuts ("Ctrl+Espaço"…), read from its settings. */
+    status(): Promise<{ installed: boolean; running: boolean; bindings: { transcribe?: string; cancel?: string; postProcess?: string } | null }>
+    /** Starts Handy hidden, without tray icon, when it isn't running. True when it was started. */
+    ensure(): Promise<boolean>
+    /** Opens Handy's own window (models, language, shortcuts). */
+    openHandy(): Promise<boolean>
+    /** Latest transcriptions from Handy's history (read only). */
+    history(limit?: number): Promise<{ id: number; at: number; text: string }[]>
+    /** Opens Handy's official download page. */
+    install(): Promise<void>
+  }
+  /** Windows media controls: what any player is playing, and its buttons. */
+  music: {
+    send(cmd: 'state' | 'resend' | 'toggle' | 'next' | 'prev' | 'pause', app?: string): Promise<MusicState>
+    /** Opens a Spotify link in the Spotify app ('app'), or on its website when the app isn't installed ('web'). */
+    openSpotify(url: string): Promise<'app' | 'web'>
+  }
+  messenger: {
+    logout(service: 'whatsapp' | 'telegram'): Promise<boolean>
+    /** WhatsApp's calls live only in its Windows app: opens it, or its official download page when missing. */
+    openWhatsAppApp(): Promise<'app' | 'download'>
+  }
   platform: string
 }
 
@@ -202,7 +225,9 @@ const browserBridge: Bridge = {
     async setLogin() { throw new Error('Só no app desktop.') },
   },
   // Browser preview: no local files; links open in a tab.
-  messenger: { async logout() { return false } },
+  dictation: { async status() { return { installed: false, running: false, bindings: null } }, async ensure() { return false }, async openHandy() { return false }, async history() { return [] }, async install() {} },
+  music: { async send() { return { error: 'O controle de música funciona no app desktop.' } }, async openSpotify() { return 'web' as const } },
+  messenger: { async logout() { return false }, async openWhatsAppApp() { return 'download' as const } },
   calendar: {
     async list() { return [] },
     async add() { throw new Error('Disponível no app desktop.') },
@@ -246,4 +271,27 @@ async function copyInPage(text: string) {
     back?.focus()
     if (!ok) throw new Error('clipboard')
   }
+}
+
+export type MusicState = {
+  error?: string
+  ok?: boolean
+  running?: boolean
+  /** Windows app id of the player shown, and every player Windows knows about. */
+  app?: string
+  sources?: { app: string; status: string }[]
+  key?: string
+  title?: string
+  artist?: string
+  album?: string
+  /** Album art as a data: URL, sent only when the track changes (null otherwise). */
+  art?: string | null
+  status?: 'Playing' | 'Paused' | 'Stopped' | 'Closed' | 'Opened' | 'Changing'
+  canNext?: boolean
+  canPrev?: boolean
+  canToggle?: boolean
+  position?: number
+  duration?: number
+  /** When position was measured (ms since epoch). */
+  at?: number
 }

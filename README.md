@@ -6,16 +6,21 @@ Tudo fica no seu computador, num banco SQLite local, com backup diário.
 
 ## O que tem
 
-- **Workspaces e widgets**: Home, Work, Creative, Research, Media e os que você criar. Os widgets se encaixam na tela sem rolar (bento: faixas de largura total e duas colunas equilibradas; pequenos com altura fixa, os outros dividem o espaço). Modo foco para abrir um widget na tela toda (Esc volta). Escolha em qual monitor o app fica.
+- **Loja de módulos**: cada widget e função é um módulo independente; instale só o que usa e remova o resto (botão da loja na barra de cima ou Ctrl+K). Removido, o módulo não carrega nem roda nada, e os dados dele ficam guardados para quando voltar.
+- **Modo ajustes** (`Ctrl+Shift+L` ou o cadeado): arraste os widgets pelo título e redimensione pelo canto (altura e largura, ou setas no teclado); `Esc` bloqueia de novo.
+- **Temas**: Escuro, OLED (preto puro) e Claro, mais a cor de destaque.
+- **Música**: controla o que toca no Spotify, no navegador ou aqui (pela central de mídia do Windows) e guarda playlists; as do YouTube tocam dentro do VertigOS mesmo trocando de workspace, as do Spotify abrem no app do Spotify.
+- **Ditado (Handy)**: função do computador inteiro, não um widget. Com o [Handy](https://github.com/cjpais/Handy) instalado, o atalho dele (`Ctrl+Espaço`) dita em qualquer programa, transcrevendo no seu PC sem internet; o VertigOS o mantém aberto e mostra em Sistema › Geral os atalhos e os últimos ditados para mandar à Caixa de entrada.
+- **Workspaces e widgets**: Início, Trabalho, Criação, Pesquisa, Mídia e os que você criar. Os widgets se encaixam na tela sem rolar (bento: faixas de largura total e duas colunas equilibradas; pequenos com altura fixa, os outros dividem o espaço). Modo foco para abrir um widget na tela toda (Esc volta). Escolha em qual monitor o app fica.
 - **Captura rápida** de qualquer programa (`Ctrl+Shift+Espaço`): vai para a Caixa de entrada, ou vira tarefa com `Ctrl+Enter`.
 - **Tarefas e projetos**: filtros Hoje/Próximas/Abertas, prioridades, checklist, links, tarefas por projeto e tarefas que se repetem (todo dia, dias úteis, toda semana, todo mês).
 - **Revisão do dia**: agenda de hoje, caixa de entrada para triar, atrasadas para remarcar, o que vence hoje e amanhã.
 - **Agenda**: compromissos do Google Agenda (ou Outlook/iCloud) pelo endereço secreto iCal, somente leitura, com eventos que se repetem.
 - **Foco**: o Pomodoro escolhe a tarefa, pausa a mídia ao começar e soma o tempo focado na tarefa.
-- **WhatsApp e Telegram**: os clientes web oficiais dentro do app (login por QR code), cada um em sessão isolada, com notificações e contador de não lidas mesmo em outro workspace.
+- **WhatsApp e Telegram**: os clientes web oficiais dentro do app (login por QR code), cada um em sessão isolada, com notificações e contador de não lidas mesmo em outro workspace. O microfone pede permissão na primeira vez. Chamadas de voz e vídeo do WhatsApp só existem no app do WhatsApp para Windows: o botão "Chamadas" abre o app (ou a página para baixá-lo).
 - **Clima** (Open-Meteo) e **Monitor do sistema** (CPU, memória, discos, rede).
 - **Notas** com salvamento automático, fixar e versões anteriores.
-- **Quick Access**: atalhos para programas, pastas, arquivos e sites, com verificação de atalhos quebrados.
+- **Acesso rápido**: atalhos para programas, pastas, arquivos e sites, com verificação de atalhos quebrados.
 - **Creative Hub**: hooks, headlines, ângulos, criativos, VSLs, copy, storytelling, referências e ideias, com busca instantânea, tags, favoritos e cópia em um clique.
 - **Media Center**: YouTube, Twitch, Spotify, lives e arquivos locais tocando dentro do app; assistir depois, favoritos, histórico, modo compacto/expandido e janela independente.
 - **Automações**: rotinas que abrem programas, pastas, arquivos, sites e scripts autorizados de uma vez, com atalho global opcional.

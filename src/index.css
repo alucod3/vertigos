@@ -4,18 +4,38 @@
 @theme {
   --font-sans: "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
-  --color-bg: #0e0e10;
-  --color-s1: #141417;
-  --color-s2: #1a1a1e;
-  --color-s3: #222227;
-  --color-line: #26262c;
-  --color-line-strong: #34343b;
-  --color-fg: #ececef;
-  --color-muted: #9a9aa3;
-  --color-faint: #6b6b74;
+  /* Escuro (padrão). Every text colour passes WCAG AA (4.5:1) on every surface; faint included. */
+  --color-bg: #0c0c0e;
+  --color-s1: #131316;
+  --color-s2: #18181c;
+  --color-s3: #212126;
+  --color-line: #27272d;
+  --color-line-strong: #3a3a42;
+  --color-fg: #ededf0;
+  --color-muted: #a1a1aa;
+  --color-faint: #8a8a94;
   --color-accent: var(--accent, #7c8cff);
+  /* Text on an accent fill: black on dark themes, white on the light one (white on a pure accent fails). */
+  --color-on-accent: #000;
   --color-danger: #f2545b;
   --color-ok: #3ecf8e;
+  --color-warn: #f5c86b;
+  --color-warn-bg: #2a2210;
+}
+
+/* Themes override the tokens; components only ever use the tokens. */
+[data-theme="oled"] {
+  --color-bg: #000; --color-s1: #0a0a0b; --color-s2: #0f0f11; --color-s3: #1a1a1e;
+  --color-line: #2a2a30; --color-line-strong: #4a4a54;
+  --color-fg: #fff; --color-muted: #c4c4cc; --color-faint: #9696a0;
+}
+[data-theme="light"] {
+  color-scheme: light;
+  --color-bg: #f4f4f6; --color-s1: #fafafb; --color-s2: #fff; --color-s3: #ebebef;
+  --color-line: #e2e2e7; --color-line-strong: #c9c9d1;
+  --color-fg: #18181b; --color-muted: #52525b; --color-faint: #65656f;
+  --color-accent: color-mix(in srgb, var(--accent, #7c8cff) 60%, #000); --color-on-accent: #fff;
+  --color-danger: #c9302c; --color-ok: #13795b; --color-warn: #8a5a00; --color-warn-bg: #fdf3dc;
 }
 
 html { font-size: calc(14px * var(--ui-scale, 1)); color-scheme: dark; }

@@ -50,7 +50,7 @@ function Bar({ label, value, text }: { label: string; value: number; text: strin
       <span className="w-16 shrink-0 text-xs text-muted">{label}</span>
       <div className="min-w-0 flex-1">
         <div className="h-1.5 overflow-hidden rounded-full bg-s3">
-          <div className={`h-full transition-[width] duration-500 ${pct > 90 ? 'bg-danger' : pct > 75 ? 'bg-amber-400' : 'bg-accent'}`} style={{ width: `${pct}%` }} />
+          <div className={`h-full transition-[width] duration-500 ${pct > 90 ? 'bg-danger' : pct > 75 ? 'bg-warn' : 'bg-accent'}`} style={{ width: `${pct}%` }} />
         </div>
         <p className="mt-0.5 text-xs tabular-nums text-faint">{text}</p>
       </div>

@@ -76,6 +76,17 @@ contextBridge.exposeInMainWorld('vertigos', {
     rate: (from: string, to: string) => ipcRenderer.invoke('info:rate', from, to),
     stats: () => ipcRenderer.invoke('system:stats'),
   },
-  messenger: { logout: (service: string) => ipcRenderer.invoke('messenger:logout', service) },
+  dictation: {
+    status: () => ipcRenderer.invoke('dictation:status'),
+    ensure: () => ipcRenderer.invoke('dictation:ensure'),
+    openHandy: () => ipcRenderer.invoke('dictation:openHandy'),
+    history: (limit?: number) => ipcRenderer.invoke('dictation:history', limit),
+    install: () => ipcRenderer.invoke('dictation:install'),
+  },
+  music: {
+    send: (cmd: string, app?: string) => ipcRenderer.invoke('music:send', cmd, app),
+    openSpotify: (url: string) => ipcRenderer.invoke('music:openSpotify', url),
+  },
+  messenger: { logout: (service: string) => ipcRenderer.invoke('messenger:logout', service), openWhatsAppApp: () => ipcRenderer.invoke('messenger:openWhatsAppApp') },
   platform: process.platform,
 })

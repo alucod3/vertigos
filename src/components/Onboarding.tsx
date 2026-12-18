@@ -78,7 +78,7 @@ export function Onboarding() {
                   onClick={() => setPreset(p.id)}
                   className={`flex items-start gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors ${preset === p.id ? 'border-accent bg-accent/5' : 'border-line hover:border-line-strong'}`}
                 >
-                  <span className={`mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border ${preset === p.id ? 'border-accent bg-accent text-black' : 'border-line-strong'}`}>
+                  <span className={`mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border ${preset === p.id ? 'border-accent bg-accent text-on-accent' : 'border-line-strong'}`}>
                     {preset === p.id && <Check size={11} strokeWidth={3} />}
                   </span>
                   <span>

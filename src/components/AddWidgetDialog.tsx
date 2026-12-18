@@ -1,7 +1,8 @@
-import { Eye, Plus, X } from 'lucide-react'
+import { Eye, Plus, Store, X } from 'lucide-react'
+import { setStoreOpen } from './ModuleStore.tsx'
 import { widget, activeWorkspace, type WidgetType } from '../state/model.ts'
 import { useStore } from '../state/store.tsx'
-import { WIDGETS, widgetDef } from '../widgets/registry.ts'
+import { installed, widgetDef } from '../widgets/registry.ts'
 import { Button, IconButton, Modal } from './ui.tsx'
 
 export const revealWidget = (id: string) =>
@@ -22,7 +23,8 @@ export function AddWidgetDialog({ open, onClose }: { open: boolean; onClose: () 
   const { state, dispatch } = useStore()
   const ws = activeWorkspace(state)
   const hidden = ws.widgets.filter((w) => w.hidden)
-  const categories = [...new Set(WIDGETS.map((d) => d.category))]
+  const modules = installed(state.prefs.removed)
+  const categories = [...new Set(modules.map((d) => d.category))]
 
   return (
     <Modal open={open} onClose={onClose} label="Adicionar widget" className="mx-auto mt-[8vh] w-[min(32rem,calc(100vw-2rem))]">
@@ -48,7 +50,7 @@ export function AddWidgetDialog({ open, onClose }: { open: boolean; onClose: () 
           )}
           {categories.map((c) => (
             <Group key={c} title={c}>
-              {WIDGETS.filter((d) => d.category === c).map((d) => (
+              {modules.filter((d) => d.category === c).map((d) => (
                 <Row key={d.type} icon={d.icon} name={d.name} description={d.description}>
                   <Button onClick={() => { addWidgetOfType(dispatch, d.type); onClose() }}>
                     <Plus size={14} /> Adicionar
@@ -57,7 +59,9 @@ export function AddWidgetDialog({ open, onClose }: { open: boolean; onClose: () 
               ))}
             </Group>
           ))}
-          <p className="px-3 pb-2 pt-1 text-xs text-faint">Creative Hub, Media Center e automações chegam nas próximas fases.</p>
+          <button onClick={() => { onClose(); setStoreOpen(true) }} className="mx-3 mb-2 mt-1 flex w-[calc(100%-1.5rem)] items-center gap-2 rounded-lg border border-dashed border-line px-3 py-2 text-left text-sm text-muted hover:border-line-strong hover:text-fg">
+            <Store size={15} /> Mais módulos na loja{state.prefs.removed.length ? ` (${state.prefs.removed.length} disponíveis)` : ''}
+          </button>
         </div>
       </div>
     </Modal>
@@ -67,7 +71,7 @@ export function AddWidgetDialog({ open, onClose }: { open: boolean; onClose: () 
 function Group({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div className="mb-1">
-      <h3 className="px-3 pb-1 pt-2 text-[0.75rem] font-medium uppercase tracking-wide text-faint">{title}</h3>
+      <h3 className="px-3 pb-1 pt-2 text-[0.8125rem] font-medium uppercase tracking-wide text-faint">{title}</h3>
       {children}
     </div>
   )

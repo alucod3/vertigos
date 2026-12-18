@@ -123,7 +123,7 @@ function TaskRow({ t, now, open, onOpen, onChange, onDelete }: { t: Task; now: s
           aria-checked={!!t.done}
           aria-label={`Concluir ${t.title}`}
           onClick={() => onChange(toggled(t))}
-          className={`grid size-[1.1rem] shrink-0 place-items-center rounded-full border ${t.done ? 'border-accent bg-accent text-bg' : 'border-line-strong hover:border-accent'}`}
+          className={`grid size-[1.1rem] shrink-0 place-items-center rounded-full border ${t.done ? 'border-accent bg-accent text-on-accent' : 'border-line-strong hover:border-accent'}`}
         >{t.done && <Check size={11} strokeWidth={3} />}</button>
         <button onClick={onOpen} aria-expanded={open} className="flex min-w-0 flex-1 items-center gap-2 py-0.5 text-left">
           <span className={`min-w-0 flex-1 truncate text-[0.93rem] ${t.done ? 'text-faint line-through' : ''}`}>{t.title}</span>

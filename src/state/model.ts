@@ -3,7 +3,7 @@
 export const STATE_VERSION = 1
 
 export type WidgetSize = 'sm' | 'md' | 'lg' | 'xl' | 'fill'
-export type WidgetType = 'clock' | 'scratchpad' | 'timer' | 'capture' | 'inbox' | 'tasks' | 'projects' | 'notes' | 'quickaccess' | 'creativehub' | 'media' | 'routines' | 'review' | 'agenda' | 'weather' | 'system' | 'whatsapp' | 'telegram'
+export type WidgetType = 'clock' | 'scratchpad' | 'timer' | 'capture' | 'inbox' | 'tasks' | 'projects' | 'notes' | 'quickaccess' | 'creativehub' | 'media' | 'routines' | 'review' | 'agenda' | 'weather' | 'system' | 'whatsapp' | 'telegram' | 'music'
 
 export type WidgetInstance = {
   id: string
@@ -34,12 +34,18 @@ export type Layout = {
   updatedAt: number
 }
 
+export type Theme = 'dark' | 'oled' | 'light'
+export const THEMES: { id: Theme; label: string }[] = [{ id: 'dark', label: 'Escuro' }, { id: 'oled', label: 'OLED (preto puro)' }, { id: 'light', label: 'Claro' }]
+
 export type Prefs = {
   accent: string
   scale: number
   reduceMotion: boolean
   /** Widgets share the screen height instead of growing the page (no scrolling). */
   fit: boolean
+  theme: Theme
+  /** Modules (widget types) the user removed: not loaded, not offered, their widgets kept hidden until reinstalled. */
+  removed: string[]
 }
 
 export type AppState = {
@@ -54,7 +60,7 @@ export type AppState = {
 }
 
 /** Bump when a release adds widgets that existing layouts would not show. */
-export const NEWS_LEVEL = 6
+export const NEWS_LEVEL = 7
 
 export const ACCENTS = ['#7c8cff', '#4fb4ff', '#3ecf8e', '#f5a524', '#f2545b', '#c084fc']
 
@@ -75,23 +81,23 @@ export function defaultState(): AppState {
     newsSeen: NEWS_LEVEL,
     activeWorkspaceId: 'home',
     workspaces: [
-      builtin('home', 'Home', 'home', [
+      builtin('home', 'Início', 'home', [
         widget('clock', { size: 'sm', span: 2 }),
         widget('capture', { size: 'sm', span: 2 }),
         widget('tasks', { size: 'lg', span: 1, title: 'Hoje', settings: { filter: 'today' } }),
         widget('quickaccess', { size: 'lg', span: 1 }),
       ]),
-      builtin('work', 'Work', 'briefcase', [
+      builtin('work', 'Trabalho', 'briefcase', [
         widget('tasks', { size: 'fill', span: 1 }),
         widget('projects', { size: 'lg', span: 1 }),
         widget('timer', { size: 'md', span: 1 }),
       ]),
-      builtin('creative', 'Creative', 'sparkles', [widget('capture', { size: 'sm', span: 2 }), widget('creativehub', { size: 'fill', span: 2 })]),
-      builtin('research', 'Research', 'search', [widget('quickaccess', { size: 'md', span: 2 }), widget('notes', { size: 'fill', span: 2 })]),
-      builtin('media', 'Media', 'play', [widget('media', { size: 'fill', span: 2 })]),
+      builtin('creative', 'Criação', 'sparkles', [widget('capture', { size: 'sm', span: 2 }), widget('creativehub', { size: 'fill', span: 2 })]),
+      builtin('research', 'Pesquisa', 'search', [widget('quickaccess', { size: 'md', span: 2 }), widget('notes', { size: 'fill', span: 2 })]),
+      builtin('media', 'Mídia', 'play', [widget('media', { size: 'fill', span: 2 })]),
     ],
     layouts: [],
-    prefs: { accent: ACCENTS[0], scale: 1, reduceMotion: false, fit: true },
+    prefs: { accent: ACCENTS[0], scale: 1, reduceMotion: false, fit: true, theme: 'dark', removed: ['whatsapp', 'telegram', 'music', 'dictation'] },
   }
 }
 
@@ -153,6 +159,9 @@ export function normalizeState(raw: unknown): AppState {
       scale,
       reduceMotion: p.reduceMotion === true,
       fit: p.fit !== false,
+      theme: p.theme === 'oled' || p.theme === 'light' ? p.theme : 'dark',
+      // Older saves have no list: keep everything they had installed.
+      removed: Array.isArray(p.removed) ? [...new Set(p.removed.filter((t): t is string => typeof t === 'string' && /^[a-z]{2,20}$/.test(t)))] : [],
     },
   }
 }

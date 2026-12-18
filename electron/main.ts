@@ -5,6 +5,8 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { openDb, type Db } from './db.ts'
 import { registerInfo } from './info.ts'
+import { pauseOtherPlayers, registerMusic } from './music.ts'
+import { registerDictation } from './dictation.ts'
 import { createStore, MAX_STATE_BYTES, validate } from './store.ts'
 import { MEDIA_EXT, playerUrl, SCRIPT_EXT, type Media, type Routine, type RoutineAction, type Shortcut } from './entities.ts'
 
@@ -354,17 +356,51 @@ const saveAppState = (state: unknown) => {
 // Toasts on Windows (messenger notifications) need the same id as the installer's shortcut.
 if (process.platform === 'win32') app.setAppUserModelId('app.vertigos.desktop')
 
-/** WhatsApp Web refuses browsers it doesn't know: present the Chrome that Electron really is. Notifications, audio for voice notes and copying are allowed; nothing else. */
+type MediaKind = 'audio' | 'video'
+type MediaGrants = Record<string, Partial<Record<MediaKind, boolean>>>
+const grants = () => (db.kvGet('messenger_media') ?? {}) as MediaGrants
+const KIND_NAME: Record<MediaKind, string> = { audio: 'o microfone', video: 'a câmera' }
+
+/** Microphone/camera for a messenger: asked once in a system dialog, then remembered (until signing out there). */
+async function mediaPermission(service: string, kinds: MediaKind[]) {
+  const saved = grants()[service] ?? {}
+  if (kinds.some((k) => saved[k] === false)) return false
+  const missing = kinds.filter((k) => saved[k] !== true)
+  if (!missing.length) return true
+  const name = service === 'whatsapp' ? 'WhatsApp' : 'Telegram'
+  const what = missing.map((k) => KIND_NAME[k]).join(' e ')
+  const { response } = await dialog.showMessageBox(win!, {
+    type: 'question', buttons: ['Permitir', 'Agora não', 'Bloquear sempre'], defaultId: 0, cancelId: 1, noLink: true,
+    message: `Permitir que o ${name} use ${what}?`,
+    detail: 'Só o site oficial dele, dentro do widget. Você pode desfazer saindo da conta no widget.',
+  })
+  if (response === 1) return false
+  const all = grants()
+  all[service] = { ...all[service], ...Object.fromEntries(missing.map((k) => [k, response === 0])) }
+  db.kvSet('messenger_media', all)
+  return response === 0
+}
+
+/** WhatsApp Web refuses browsers it doesn't know: present the Chrome that Electron really is. Notifications, copying, and microphone/camera once the user allows them; nothing else. */
 function setupMessengers() {
   const ua = `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${process.versions.chrome} Safari/537.36`
   for (const partition of Object.keys(MESSENGERS)) {
     const ses = session.fromPartition(partition)
     ses.setUserAgent(ua)
-    const allowed = (permission: string, details: { mediaTypes?: string[] }) =>
-      permission === 'notifications' || permission === 'clipboard-sanitized-write' || permission === 'fullscreen' ||
-      (permission === 'media' && !!details.mediaTypes?.length && details.mediaTypes.every((t) => t === 'audio'))
-    ses.setPermissionRequestHandler((_, permission, cb, details) => cb(allowed(permission, details as { mediaTypes?: string[] })))
-    ses.setPermissionCheckHandler((_, permission) => permission === 'notifications' || permission === 'clipboard-sanitized-write')
+    const service = partition.slice('persist:'.length)
+    ses.setPermissionRequestHandler((_, permission, cb, details) => {
+      if (permission === 'notifications' || permission === 'clipboard-sanitized-write' || permission === 'fullscreen') return cb(true)
+      const kinds = ((details as { mediaTypes?: string[] }).mediaTypes ?? []).filter((t): t is MediaKind => t === 'audio' || t === 'video')
+      if (permission !== 'media' || !kinds.length) return cb(false)
+      mediaPermission(service, kinds).then(cb, () => cb(false))
+    })
+    // Sites check before asking: a "no" here would stop them from ever asking. Only an explicit "Bloquear sempre" says no.
+    ses.setPermissionCheckHandler((_, permission, __, details) => {
+      if (permission === 'notifications' || permission === 'clipboard-sanitized-write') return true
+      if (permission !== 'media') return false
+      const kind = (details as { mediaType?: string }).mediaType
+      return kind === 'audio' || kind === 'video' ? grants()[service]?.[kind] !== false : false
+    })
   }
 }
 
@@ -533,6 +569,15 @@ app.whenReady().then(() => {
   })
   // Focus sessions: pause whatever plays in the media session (widget players and the pop-out window). Fixed code, no input.
   registerInfo(ipcMain, trusted, db)
+  registerMusic(ipcMain, trusted)
+  registerDictation(ipcMain, trusted)
+  // Calls: WhatsApp Web has none (WhatsApp offers them only in its Windows app). Open that app, or its download page.
+  ipcMain.handle('messenger:openWhatsAppApp', async (e) => {
+    trusted(e)
+    if (app.getApplicationNameForProtocol('whatsapp://')) { await shell.openExternal('whatsapp://'); return 'app' }
+    await shell.openExternal('https://www.whatsapp.com/download')
+    return 'download'
+  })
   // Signing out of WhatsApp/Telegram on this computer: wipes that session only, after a system confirmation.
   ipcMain.handle('messenger:logout', async (e, service: unknown) => {
     trusted(e)
@@ -546,12 +591,14 @@ app.whenReady().then(() => {
     })
     if (response !== 0) return false
     await session.fromPartition(partition).clearStorageData()
+    const all = grants(); delete all[service as string]; db.kvSet('messenger_media', all)
     return true
   })
   ipcMain.handle('media:pauseAll', async (e) => {
     trusted(e)
     const players = webContents.getAllWebContents().filter((wc) => !wc.isDestroyed() && wc.session === mediaSession)
     await Promise.all(players.map((wc) => wc.executeJavaScript(`document.querySelectorAll('video,audio').forEach((m) => m.pause())`).catch(() => {})))
+    await pauseOtherPlayers() // the Spotify app or a browser playing music
     return players.length
   })
   ipcMain.handle('media:window', (e, id: unknown, onTop: unknown, autoplay: unknown) => {

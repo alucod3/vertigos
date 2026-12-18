@@ -1,10 +1,11 @@
-import { Briefcase, Check, CheckSquare, Eye, FileText, Home, Inbox, LayoutGrid, Layers, Palette, Pencil, Play, Plus, Search, Sparkles, Trash2, type LucideIcon } from 'lucide-react'
+import { Package, Briefcase, Check, CheckSquare, Eye, FileText, Home, Inbox, LayoutGrid, Layers, Palette, Pencil, Play, Plus, Search, Sparkles, Trash2, type LucideIcon } from 'lucide-react'
 import { save, today } from '../lib/data.ts'
 import { activeWorkspace, widget, type AppState } from '../state/model.ts'
 import type { useStore } from '../state/store.tsx'
-import { WIDGETS } from '../widgets/registry.ts'
+import { installed, WIDGETS } from '../widgets/registry.ts'
 import { errMsg } from '../widgets/common.tsx'
 import { revealWidget } from './AddWidgetDialog.tsx'
+import { setStoreOpen } from './ModuleStore.tsx'
 import type { Command, Page } from './CommandPalette.tsx'
 
 export const WS_ICONS: Record<string, LucideIcon> = { home: Home, briefcase: Briefcase, sparkles: Sparkles, search: Search, play: Play, layout: LayoutGrid }
@@ -22,7 +23,13 @@ export function widgetsPage({ get, dispatch }: Ctx, wsName = activeWorkspace(get
     title: `Widgets em ${wsName}`,
     commands: () => {
       const ws = activeWorkspace(get())
-      return WIDGETS.map((d): Command => {
+      const removed = get().prefs.removed
+      const fromStore = WIDGETS.filter((d) => removed.includes(d.type)).map((d): Command => ({
+        id: `w-${d.type}`, group: 'Na loja (não instalados)', keywords: `${d.description} ${d.type} instalar`, icon: <d.icon size={15} />, keepOpen: true,
+        label: `Instalar e adicionar ${d.name}`, hint: d.weight?.split(':')[0] ?? 'da loja',
+        run: () => { dispatch({ type: 'prefs/set', patch: { removed: get().prefs.removed.filter((t) => t !== d.type) } }); const w = widget(d.type, { size: d.size, span: d.span }); dispatch({ type: 'widget/add', widget: w }); revealWidget(w.id) },
+      }))
+      return [...installed(removed).map((d): Command => {
         const mine = ws.widgets.filter((w) => w.type === d.type)
         const hidden = mine.find((w) => w.hidden)
         const shown = mine.find((w) => !w.hidden)
@@ -33,7 +40,7 @@ export function widgetsPage({ get, dispatch }: Ctx, wsName = activeWorkspace(get
           ...base, label: d.name, hint: shown ? '✓ adicionado · Enter adiciona outro' : d.description.split(/[.:]/)[0].slice(0, 38), keepOpen: true,
           run: () => { const w = widget(d.type, { size: d.size, span: d.span }); dispatch({ type: 'widget/add', widget: w }); revealWidget(w.id) },
         }
-      })
+      }), ...fromStore]
     },
   }
 }
@@ -118,6 +125,7 @@ export function quickCommands(ctx: Ctx): Command[] {
   const g = 'Ações rápidas'
   return [
     { id: 'q-widget', group: g, label: 'Adicionar widget…', keywords: 'add novo widget bento modulo', icon: <Plus size={15} />, hint: 'Ctrl+Shift+A', page: () => widgetsPage(ctx) },
+    { id: 'q-mod', group: g, label: 'Loja de módulos', keywords: 'modulo plugin extensao instalar remover desinstalar loja store leve memoria', icon: <Package size={15} />, run: () => setStoreOpen(true) },
     { id: 'q-ws', group: g, label: 'Novo workspace…', keywords: 'new create criar aba tab', icon: <LayoutGrid size={15} />, page: () => newWorkspacePage(ctx) },
     { id: 'q-this', group: g, label: `Organizar ${activeWorkspace(ctx.get()).name}…`, keywords: 'workspace renomear rename icone layout excluir delete ocultos', icon: <Pencil size={15} />, page: () => workspacePage(ctx) },
     { id: 'q-task', group: g, label: 'Nova tarefa…', keywords: 'task todo criar', icon: <CheckSquare size={15} />, page: () => promptMake(ctx, 'tasks', 'Nova tarefa', 'O que precisa ser feito? (vai para hoje)', 'Criar tarefa para hoje:') },
@@ -135,3 +143,4 @@ export function createFrom(ctx: Ctx, text: string): Command[] {
     { id: 'c-ws', group: g, label: 'Criar workspace com esse nome', icon: <LayoutGrid size={15} />, page: () => { ctx.dispatch({ type: 'workspace/create', name: text }); return widgetsPage(ctx, text) } },
   ]
 }
+

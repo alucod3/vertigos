@@ -90,7 +90,7 @@ export default function CreativeHubWidget({ w, set }: WidgetProps) {
 
       <DataGate items={items} error={error} retry={retry}>
         {list.length === 0 ? (
-          <div className="flex flex-1 flex-col items-center justify-center gap-2 p-4 text-center text-sm text-faint">
+          <div className="flex flex-1 flex-col items-center justify-start gap-2 p-4 pt-10 text-center text-sm text-faint">
             {inCategory.length === 0 && !q ? (
               <p>{category ? `Nenhum item em ${catLabel(category)} ainda.` : 'Seu swipe file está vazio.'}<br />Guarde hooks, headlines, ângulos e referências que funcionam.</p>
             ) : <p>Nada encontrado.</p>}

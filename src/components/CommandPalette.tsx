@@ -158,7 +158,7 @@ function PaletteBody({ onClose, commands, search, create }: Omit<Props, 'open'>)
               const head = c.group !== lastGroup ? (lastGroup = c.group) : null
               return (
                 <div key={c.id}>
-                  {head && <div className="px-2.5 pb-1 pt-2 text-[0.75rem] font-medium uppercase tracking-wide text-faint">{head}</div>}
+                  {head && <div className="px-2.5 pb-1 pt-2 text-[0.8125rem] font-medium uppercase tracking-wide text-faint">{head}</div>}
                   <div
                     id={`cmd-${c.id}`}
                     data-i={i}

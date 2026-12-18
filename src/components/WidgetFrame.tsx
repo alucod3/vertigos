@@ -1,5 +1,7 @@
-import { ArrowDown, ArrowUp, ChevronDown, Copy, EyeOff, GripVertical, Maximize, Minimize, MoreHorizontal, Pencil, Puzzle, Trash2 } from 'lucide-react'
-import { Suspense, useCallback, useState, type CSSProperties } from 'react'
+import { ArrowDown, ArrowUp, ChevronDown, Copy, EyeOff, GripVertical, LockOpen, Maximize, Minimize, MoreHorizontal, Pencil, Puzzle, Trash2 } from 'lucide-react'
+import { Suspense, useCallback, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
+import { HEADER_REM, weight } from './bento.ts'
+import { nearestSize, setEditing, SIZES, useEditing } from '../state/layoutEdit.ts'
 import type { WidgetInstance, WidgetSize } from '../state/model.ts'
 import { useStore } from '../state/store.tsx'
 import { widgetDef } from '../widgets/registry.ts'
@@ -7,7 +9,7 @@ import { ErrorBoundary } from './ErrorBoundary.tsx'
 import { IconButton, Menu, type MenuItem } from './ui.tsx'
 
 export const HEIGHTS: Record<WidgetSize, string> = { sm: '10rem', md: '17rem', lg: '26rem', xl: '38rem', fill: '38rem' }
-const SIZE_LABEL: Record<WidgetSize, string> = { sm: 'Pequeno (fixo)', md: 'Médio', lg: 'Grande', xl: 'Extra grande', fill: 'Máximo' }
+export const SIZE_LABEL: Record<WidgetSize, string> = { sm: 'Pequeno (fixo)', md: 'Médio', lg: 'Grande', xl: 'Extra grande', fill: 'Máximo' }
 
 type Props = {
   w: WidgetInstance
@@ -34,16 +36,56 @@ export function WidgetFrame({ w, upTo, downTo, cols, dragOver, onDragStart, onDr
   const set = useCallback((patch: Record<string, unknown>) => dispatch({ type: 'widget/settings', id: w.id, patch }), [dispatch, w.id])
   const update = (patch: Partial<WidgetInstance>) => dispatch({ type: 'widget/update', id: w.id, patch })
   const move = (to: number) => dispatch({ type: 'widget/move', id: w.id, to })
+  const editing = useEditing()
+  const box = useRef<HTMLElement>(null)
+  const drag = useRef<{ x: number; y: number; r: DOMRect; unit: number; col: number; gap: number }>(undefined)
+  const [ghost, setGhost] = useState<{ left: number; top: number; width: number; height: number; size: WidgetSize; span: 1 | 2 }>()
+  const spanLabel = (span: number) => (cols > 1 ? (span === 2 ? ' · largura total' : ' · uma coluna') : '')
+
+  // Resize by dragging the corner: height snaps to the nearest size, width to one column or full width.
+  const resizeStart = (e: PointerEvent<HTMLElement>) => {
+    e.preventDefault()
+    e.currentTarget.setPointerCapture(e.pointerId)
+    const r = box.current!.getBoundingClientRect()
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize)
+    const gap = 0.75 * rem
+    // In fit mode the height is a share of the screen: measure in "weight" units; otherwise in rem.
+    const unit = fitStyle && !w.collapsed ? r.height / weight(w) : rem
+    drag.current = { x: e.clientX, y: e.clientY, r, unit, gap, col: w.span === 2 && cols > 1 ? (r.width - gap) / 2 : r.width }
+  }
+  const resizeMove = (e: PointerEvent<HTMLElement>) => {
+    const d = drag.current
+    if (!d) return
+    const height = Math.max(HEADER_REM * d.unit, d.r.height + e.clientY - d.y)
+    const width = Math.max(d.col * 0.5, d.r.width + e.clientX - d.x)
+    const span = cols > 1 ? (width > d.col * 1.5 ? 2 : 1) : w.span
+    setGhost({ left: d.r.left, top: d.r.top, width, height, size: nearestSize(height / d.unit), span })
+  }
+  const resizeEnd = () => {
+    if (ghost && (ghost.size !== w.size || ghost.span !== w.span || w.collapsed)) update({ size: ghost.size, span: ghost.span, collapsed: false })
+    drag.current = undefined
+    setGhost(undefined)
+  }
+  const resizeKey = (e: React.KeyboardEvent) => {
+    const i = SIZES.indexOf(w.size)
+    const patch = e.key === 'ArrowDown' ? { size: SIZES[Math.min(SIZES.length - 1, i + 1)] } : e.key === 'ArrowUp' ? { size: SIZES[Math.max(0, i - 1)] }
+      : e.key === 'ArrowRight' && cols > 1 ? { span: 2 as const } : e.key === 'ArrowLeft' && cols > 1 ? { span: 1 as const } : null
+    if (!patch) return
+    e.preventDefault()
+    update({ ...patch, collapsed: false })
+  }
 
   const items: MenuItem[] = [
     ...(onToggleFocus ? [{ label: focused ? 'Sair do foco' : 'Focar (só este widget)', icon: focused ? <Minimize size={14} /> : <Maximize size={14} />, hint: focused ? 'Esc' : undefined, onSelect: onToggleFocus }] : []),
     { label: 'Renomear', icon: <Pencil size={14} />, onSelect: () => setRenaming(true) },
     ...(def?.duplicable ? [{ label: 'Duplicar', icon: <Copy size={14} />, onSelect: () => dispatch({ type: 'widget/duplicate', id: w.id }) }] : []),
-    { label: 'Mover para cima', icon: <ArrowUp size={14} />, hint: 'Alt+↑', disabled: upTo === null, onSelect: () => move(upTo!) },
-    { label: 'Mover para baixo', icon: <ArrowDown size={14} />, hint: 'Alt+↓', disabled: downTo === null, onSelect: () => move(downTo!) },
-    { heading: fitStyle ? 'Espaço na tela' : 'Altura' },
-    ...(Object.keys(HEIGHTS) as WidgetSize[]).map((s) => ({ label: SIZE_LABEL[s], checked: w.size === s, onSelect: () => update({ size: s, collapsed: false }) })),
-    ...(cols > 1 ? [{ heading: 'Largura' }, { label: 'Uma coluna', checked: w.span === 1, onSelect: () => update({ span: 1 }) }, { label: 'Largura total', checked: w.span === 2, onSelect: () => update({ span: 2 }) }] : []),
+    ...(editing ? [
+      { label: 'Mover para cima', icon: <ArrowUp size={14} />, hint: 'Alt+↑', disabled: upTo === null, onSelect: () => move(upTo!) },
+      { label: 'Mover para baixo', icon: <ArrowDown size={14} />, hint: 'Alt+↓', disabled: downTo === null, onSelect: () => move(downTo!) },
+      { heading: fitStyle ? 'Espaço na tela' : 'Altura' } as MenuItem,
+      ...SIZES.map((s) => ({ label: SIZE_LABEL[s], checked: w.size === s, onSelect: () => update({ size: s, collapsed: false }) })),
+      ...(cols > 1 ? [{ heading: 'Largura' }, { label: 'Uma coluna', checked: w.span === 1, onSelect: () => update({ span: 1 }) }, { label: 'Largura total', checked: w.span === 2, onSelect: () => update({ span: 2 }) }] as MenuItem[] : []),
+    ] : [{ label: 'Ajustar layout (mover e redimensionar)', icon: <LockOpen size={14} />, hint: 'Ctrl+Shift+L', onSelect: () => setEditing(true) }]),
     ...(def?.toggles?.length ? [{ heading: 'Opções' }, ...def.toggles.map((t) => ({ label: t.label, checked: w.settings[t.key] === true, onSelect: () => set({ [t.key]: w.settings[t.key] !== true }) }))] : []),
     'separator',
     { label: 'Ocultar', icon: <EyeOff size={14} />, onSelect: () => undoable({ type: 'widget/update', id: w.id, patch: { hidden: true } }, `"${title}" ocultado. Restaure em Adicionar widget.`) },
@@ -61,8 +103,9 @@ export function WidgetFrame({ w, upTo, downTo, cols, dragOver, onDragStart, onDr
       id={`w-${w.id}`}
       tabIndex={-1}
       aria-label={title}
+      ref={box}
       onKeyDown={(e) => {
-        if (!e.altKey) return
+        if (!e.altKey || !editing) return
         const to = e.key === 'ArrowUp' ? upTo : e.key === 'ArrowDown' ? downTo : null
         if (to === null) return
         e.preventDefault()
@@ -71,8 +114,8 @@ export function WidgetFrame({ w, upTo, downTo, cols, dragOver, onDragStart, onDr
         const el = e.target as HTMLElement
         requestAnimationFrame(() => el.focus())
       }}
-      onDragOver={(e) => { e.preventDefault(); onDragOver() }}
-      onDrop={(e) => { e.preventDefault(); onDrop() }}
+      onDragOver={editing ? (e) => { e.preventDefault(); onDragOver() } : undefined}
+      onDrop={editing ? (e) => { e.preventDefault(); onDrop() } : undefined}
       style={fitStyle ?? {
         gridColumn: `span ${Math.min(w.span, cols)}`,
         // In one column, "fill" takes the height left over; in two columns it falls back to the tallest preset.
@@ -80,18 +123,16 @@ export function WidgetFrame({ w, upTo, downTo, cols, dragOver, onDragStart, onDr
         minHeight: grow ? HEIGHTS.md : undefined,
         flexGrow: grow ? 1 : undefined,
       }}
-      className={`group/w flex min-w-0 shrink-0 flex-col overflow-hidden rounded-xl border bg-s2 transition-colors ${dragOver ? 'border-accent' : 'border-line hover:border-line-strong'}`}
+      className={`group/w relative flex min-w-0 shrink-0 flex-col overflow-hidden rounded-xl border bg-s2 transition-colors ${dragOver ? 'border-accent ring-2 ring-accent/40' : editing ? 'border-dashed border-line-strong' : 'border-line hover:border-line-strong'}`}
     >
-      <header className="flex h-10 shrink-0 items-center gap-1 border-b border-line pl-1 pr-1.5">
-        <span
-          draggable
-          onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; onDragStart() }}
-          onDragEnd={onDragEnd}
-          title="Arraste para reorganizar (ou Alt+↑/↓)"
-          className="flex size-7 cursor-grab items-center justify-center text-faint opacity-0 transition-opacity group-hover/w:opacity-100 active:cursor-grabbing"
-        >
-          <GripVertical size={14} />
-        </span>
+      <header
+        draggable={editing && !renaming}
+        onDragStart={editing ? (e) => { e.dataTransfer.effectAllowed = 'move'; onDragStart() } : undefined}
+        onDragEnd={editing ? onDragEnd : undefined}
+        title={editing ? 'Arraste para mudar de lugar (ou Alt+↑/↓)' : undefined}
+        className={`flex h-10 shrink-0 items-center gap-1 border-b border-line pr-1.5 ${editing ? 'cursor-grab pl-1 active:cursor-grabbing' : 'pl-2.5'}`}
+      >
+        {editing && <GripVertical size={14} aria-hidden className="mx-1.5 shrink-0 text-accent" />}
         <Icon size={15} className="shrink-0 text-muted" />
         {renaming ? (
           <input
@@ -108,13 +149,15 @@ export function WidgetFrame({ w, upTo, downTo, cols, dragOver, onDragStart, onDr
         ) : (
           <h2 className="ml-1 min-w-0 flex-1 truncate text-[0.93rem] font-medium" onDoubleClick={() => setRenaming(true)}>{title}</h2>
         )}
-        {onToggleFocus && (
-          <IconButton size="sm" label={focused ? 'Sair do foco (Esc)' : 'Focar neste widget'} aria-pressed={!!focused} onClick={onToggleFocus}>
+        {editing && <span className="shrink-0 rounded-md bg-s1 px-1.5 text-[0.8125rem] tabular-nums text-muted">{SIZE_LABEL[w.size]}{cols > 1 ? (w.span === 2 ? ' · inteira' : ' · ½') : ''}</span>}
+        {onToggleFocus && !editing && (
+          <IconButton size="sm" className="opacity-0 transition-opacity group-hover/w:opacity-100 group-focus-within/w:opacity-100" label={focused ? 'Sair do foco (Esc)' : 'Focar neste widget'} aria-pressed={!!focused} onClick={onToggleFocus}>
             {focused ? <Minimize size={14} /> : <Maximize size={14} />}
           </IconButton>
         )}
-        {!focused && <IconButton
+        {!focused && !editing && <IconButton
           size="sm"
+          className={w.collapsed ? '' : 'opacity-0 transition-opacity group-hover/w:opacity-100 group-focus-within/w:opacity-100'}
           label={w.collapsed ? 'Expandir' : 'Recolher'}
           aria-expanded={!w.collapsed}
           onClick={() => update({ collapsed: !w.collapsed })}
@@ -124,7 +167,9 @@ export function WidgetFrame({ w, upTo, downTo, cols, dragOver, onDragStart, onDr
         <Menu label={`Opções de ${title}`} trigger={<MoreHorizontal size={15} />} items={items} />
       </header>
       {!w.collapsed && (
-        <div className="grid min-h-0 flex-1">
+        <div className="relative grid min-h-0 flex-1">
+          {/* While adjusting, the content is not usable: drags and the corner handle must reach the frame. */}
+          {editing && <div aria-hidden className="absolute inset-0 z-[1] bg-bg/50" />}
           {Body ? (
             <ErrorBoundary module={title}>
               <Suspense fallback={<div className="p-4 text-sm text-faint">Carregando…</div>}>
@@ -136,6 +181,26 @@ export function WidgetFrame({ w, upTo, downTo, cols, dragOver, onDragStart, onDr
               Este widget ("{w.type}") não existe nesta versão do VertigOS. Os dados dele foram mantidos; você pode removê-lo pelo menu.
             </div>
           )}
+        </div>
+      )}
+      {editing && (
+        <button
+          type="button"
+          aria-label={`Redimensionar ${title}: ${SIZE_LABEL[w.size]}${spanLabel(w.span)}. Setas ↑↓ mudam a altura${cols > 1 ? ', ←→ a largura' : ''}.`}
+          title="Puxe para redimensionar (ou use as setas)"
+          onPointerDown={resizeStart}
+          onPointerMove={resizeMove}
+          onPointerUp={resizeEnd}
+          onPointerCancel={resizeEnd}
+          onKeyDown={resizeKey}
+          className="absolute bottom-0 right-0 z-20 flex size-6 cursor-nwse-resize touch-none items-end justify-end rounded-tl-md p-1 text-accent hover:bg-accent/15 focus-visible:outline-2 focus-visible:outline-accent"
+        >
+          <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden><path d="M9 1 1 9M9 5 5 9" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /></svg>
+        </button>
+      )}
+      {ghost && (
+        <div aria-hidden className="pointer-events-none fixed z-30 rounded-xl border-2 border-dashed border-accent bg-accent/10" style={{ left: ghost.left, top: ghost.top, width: ghost.width, height: ghost.height }}>
+          <span className="absolute right-2 top-2 rounded-md bg-accent px-2 py-0.5 text-[0.8125rem] font-semibold text-on-accent tabular-nums shadow-lg">{SIZE_LABEL[ghost.size]}{spanLabel(ghost.span)}</span>
         </div>
       )}
     </section>

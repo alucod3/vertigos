@@ -120,7 +120,7 @@ export default function MediaWidget({ w }: WidgetProps) {
 
       <DataGate items={items} error={error} retry={retry}>
         {list.length === 0 ? (
-          <div className="flex flex-1 flex-col items-center justify-center gap-2 p-4 text-center text-sm text-faint">
+          <div className="flex flex-1 flex-col items-center justify-start gap-2 p-4 pt-10 text-center text-sm text-faint">
             <p>{all.length ? 'Nada aqui.' : 'Guarde vídeos do YouTube, lives da Twitch, podcasts e arquivos do computador.'}</p>
             {!all.length && <Button onClick={() => setAdding(true)}><Plus size={14} /> Adicionar mídia</Button>}
           </div>

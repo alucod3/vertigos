@@ -44,7 +44,7 @@ export default function RoutinesWidget() {
       </div>
       <DataGate items={items} error={error} retry={retry}>
         {!items?.length ? (
-          <div className="flex flex-1 flex-col items-center justify-center gap-2 p-4 text-center text-sm text-faint">
+          <div className="flex flex-1 flex-col items-center justify-start gap-2 p-4 pt-10 text-center text-sm text-faint">
             <p>Crie uma rotina como "Edição de vídeo": abre o editor, a pasta do projeto, o roteiro e as referências.</p>
             <Button onClick={create}><Plus size={14} /> Nova rotina</Button>
           </div>

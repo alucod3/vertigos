@@ -1,5 +1,6 @@
 export const SHORTCUTS: [string, string][] = [
   ['Ctrl+K', 'Paleta de comandos'],
+  ['Ctrl+Shift+L', 'Modo ajustes: mover e redimensionar widgets (Esc conclui)'],
   ['Ctrl+1…9', 'Ir para o workspace'],
   ['Ctrl+Tab', 'Próximo workspace'],
   ['Ctrl+Shift+Tab', 'Workspace anterior'],
