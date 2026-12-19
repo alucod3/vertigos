@@ -19,6 +19,11 @@ Tudo fica no seu computador, num banco SQLite local, com backup diário.
 - **Foco**: o Pomodoro escolhe a tarefa, pausa a mídia ao começar e soma o tempo focado na tarefa.
 - **WhatsApp e Telegram**: os clientes web oficiais dentro do app (login por QR code), cada um em sessão isolada, com notificações e contador de não lidas mesmo em outro workspace. O microfone pede permissão na primeira vez. Chamadas de voz e vídeo do WhatsApp só existem no app do WhatsApp para Windows: o botão "Chamadas" abre o app (ou a página para baixá-lo).
 - **Clima** (Open-Meteo) e **Monitor do sistema** (CPU, memória, discos, rede).
+- **Temperatura e uso** de CPU e GPU, sem instalar driver.
+- **Feeds** (blogs, YouTube, Reddit, GitHub, Hacker News) e **Monitor de sites** (no ar, tempo de resposta, aviso quando cai).
+- **Casa inteligente** pelo Home Assistant e **Controle do OBS** (cenas, gravar, live).
+- **Cofre do Obsidian** (buscar, ler e abrir notas), **Quadro branco** (Excalidraw) e **Chat da live** da Twitch ou da Kick.
+- **Atualização automática**: baixa a versão nova em segundo plano e mostra "Reiniciar agora" (a partir da 0.7.0).
 - **Notas** com salvamento automático, fixar e versões anteriores.
 - **Acesso rápido**: atalhos para programas, pastas, arquivos e sites, com verificação de atalhos quebrados.
 - **Creative Hub**: hooks, headlines, ângulos, criativos, VSLs, copy, storytelling, referências e ideias, com busca instantânea, tags, favoritos e cópia em um clique.
@@ -60,6 +65,19 @@ $env:AR_x86_64_pc_windows_gnullvm = "llvm-ar"
 Com `CARGO_BUILD_TARGET` definido, os binários saem em `src-tauri\target\x86_64-pc-windows-gnullvm\...`.
 
 Nesse modo o app depende da `WebView2Loader.dll` ao lado do `.exe` (com o MSVC ela entra no próprio `.exe`). Para o instalador levar a DLL, gere com `npx tauri build --config src-tauri/tauri.gnu.conf.json`. Numa pasta nova a DLL ainda não existe: rode antes `npx tauri build --no-bundle` uma vez.
+
+### Publicar uma versão (atualização automática)
+O app instalado confere `latest.json` no release mais recente do GitHub, baixa o instalador, confere a assinatura e avisa "Versão X pronta · Reiniciar agora". Por isso todo instalador publicado precisa ser assinado:
+
+1. Gere o instalador com a chave privada (fica fora do repositório, em `%USERPROFILE%\.tauri\vertigos.key`):
+   ```
+   $env:TAURI_SIGNING_PRIVATE_KEY = Get-Content "$env:USERPROFILE\.tauri\vertigos.key" -Raw; $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = ""
+   npx tauri build --config src-tauri/tauri.gnu.conf.json
+   node scripts/update-manifest.mjs "Notas da versão"
+   ```
+2. Anexe ao release `vX.Y.Z` o `VertigOS_X.Y.Z_x64-setup.exe` e o `latest.json` de `bundle/nsis`.
+
+Sem a chave não há como publicar atualizações para quem já instalou: guarde uma cópia dela fora deste PC. Uma cópia de teste (`VERTIGOS_USER_DATA`) nunca instala atualização; `VERTIGOS_UPDATE_URL` troca o endereço só para testes.
 
 Se a compilação falhar com caminho não encontrado, a pasta passou de 260 caracteres: use uma pasta de build curta antes de compilar, sem criar disco: `$env:CARGO_TARGET_DIR = "C:\t"`.
 

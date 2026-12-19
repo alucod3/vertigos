@@ -63,7 +63,7 @@ export type Media = Base & { title: string; url?: string; path?: string; categor
   /** Seconds where a local file was paused, to pick up from there. */
   position?: number }
 /** Local media file, served by id only (never by path). */
-export const mediaSrc = (id: string) => `http://vmedia.localhost/${encodeURIComponent(id)}`
+export const mediaSrc = (id: string) => `${typeof location === 'undefined' || location.protocol !== 'https:' ? 'http' : 'https'}://vmedia.localhost/${encodeURIComponent(id)}`
 export const MEDIA_EXT = /\.(mp4|webm|mkv|mov|m4v|ogv|mp3|m4a|aac|wav|ogg|opus|flac)$/i
 /**
  * Link → URL of the service's own player, so it plays inside the app with the service's real controls.

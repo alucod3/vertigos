@@ -1,6 +1,6 @@
 [package]
 name = "vertigos"
-version = "0.6.0"
+version = "0.7.0"
 license = "MIT"
 description = "VertigOS: ambiente pessoal para monitor vertical"
 edition = "2021"
@@ -25,7 +25,10 @@ serde_json = "1"
 rusqlite = { version = "0.37", features = ["bundled", "backup"] }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
 sysinfo = "0.37"
+quick-xml = "0.38"
+tungstenite = "0.27"
 sha2 = "0.10"
+walkdir = "2"
 unicode-normalization = "0.1"
 chrono = "0.4"
 chrono-tz = "0.10"
@@ -34,6 +37,14 @@ url = "2"
 regex = "1"
 base64 = "0.22"
 rand = "0.9"
+tauri-plugin-updater = "2"
+tokio = { version = "1", features = ["time"] }
+
+[target.'cfg(windows)'.dependencies]
+# Same versions Tauri already uses: memory level and suspend of hidden messengers.
+webview2-com = "0.39"
+windows-core = "0.62"
+windows = { version = "0.62", features = ["Foundation_Collections", "Media_Control", "Storage_Streams", "Win32_System_WinRT", "Win32_System_Performance"] }
 
 [profile.release]
 codegen-units = 1

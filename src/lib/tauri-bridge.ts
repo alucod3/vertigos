@@ -79,10 +79,26 @@ export const tauriBridge: Bridge = {
   messenger: {
     logout: (service) => call('messenger_logout', { service }),
     openWhatsAppApp: () => call('messenger_open_whatsapp_app'),
-    place: (service, rect) => call('messenger_place', { service, rect }),
+    place: (service, rect, pause) => call('messenger_place', { service, rect, pause }),
     reload: (service) => call('messenger_reload', { service }),
     onUnread: (fn) => on('messenger:unread', fn),
   },
+  feeds: { fetch: (url) => call('feed_fetch', { url }) },
+  sites: { check: (url) => call('site_check', { url }) },
+  home: {
+    config: () => call('home_config'), connect: (url, token) => call('home_connect', { url, token }), disconnect: () => call('home_disconnect'),
+    states: () => call('home_states'), call: (entity, action) => call('home_call', { entity, action }),
+  },
+  obs: {
+    status: () => call('obs_status'), act: (action, scene) => call('obs_do', { action, scene }),
+    config: () => call('obs_config'), setConfig: (host, port, password) => call('obs_set_config', { host, port, password }),
+  },
+  vault: {
+    info: () => call('vault_info'), pick: () => call('vault_pick'), list: () => call('vault_list'),
+    search: (q) => call('vault_search', { q }), read: (rel) => call('vault_read', { rel }), open: (rel) => call('vault_open', { rel }),
+  },
+  sensors: { read: () => call('sensors_read') },
+  update: { ready: () => call('update_ready'), now: () => call('update_now'), onReady: (fn) => on('update:ready', fn) },
   window: { minimize: () => call('win_minimize'), toggleMaximize: () => call('win_toggle_maximize'), close: () => call('win_close') },
   platform: 'win32',
 }

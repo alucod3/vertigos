@@ -17,12 +17,12 @@ import { useStore } from './state/store.tsx'
 import { installed, widgetFor } from './widgets/index.ts'
 import * as T from './widgets/timer/logic.ts'
 import { useNow } from './lib/useNow.ts'
-import { api, isDesktop } from './lib/api.ts'
+import { api, isDesktop, type UpdateInfo } from './lib/api.ts'
 import { errMsg } from './widgets/sdk.ts'
 import { applyRun } from './widgets/routines/logic.ts'
 import { useRecords } from './lib/data.ts'
 import { formatNumber, parse } from './lib/calc.ts'
-import { Calculator, Minus, Square } from 'lucide-react'
+import { Calculator, Download, Minus, Square } from 'lucide-react'
 import { Inbox, Workflow, Zap } from 'lucide-react'
 
 const ICONS: Record<string, LucideIcon> = WS_ICONS
@@ -214,6 +214,7 @@ export default function App() {
         <SaveIndicator />
         <UnreadChips onOpen={(s) => show(s)} />
         <BackgroundTimers />
+        <UpdateReady />
         <span className="truncate">{ws.name}{layout ? ` · ${layout.name}` : ''} · {visibleCount} {visibleCount === 1 ? 'widget' : 'widgets'}</span>
       </footer>
 
@@ -247,6 +248,21 @@ function BackgroundTimers() {
       </button>
     )
   })
+}
+
+/** A downloaded update: stays in the status bar until the restart (or it installs when the app closes). */
+function UpdateReady() {
+  const [u, setU] = useState<UpdateInfo | null>(null)
+  const [err, setErr] = useState('')
+  useEffect(() => { api.update.ready().then((x) => x && setU(x), () => {}); return api.update.onReady(setU) }, [])
+  if (!u) return null
+  return (
+    <span role="status" className="flex shrink-0 items-center gap-1.5 text-accent" title={err || u.notes || undefined}>
+      <Download size={12} /> Versão {u.version} pronta
+      <button className="rounded px-1 underline-offset-2 hover:bg-s3 hover:underline" onClick={() => api.update.now().catch((e) => setErr(errMsg(e)))}>Reiniciar agora</button>
+      <span className="text-faint">{err ? `· ${err}` : '· ou instala ao fechar'}</span>
+    </span>
+  )
 }
 
 function SaveIndicator() {

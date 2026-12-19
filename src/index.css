@@ -53,6 +53,10 @@ body {
 input, textarea, [contenteditable] { user-select: text; }
 
 :focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; border-radius: 6px; }
+/* The store detail title is focused by code and needs no ring; a store card shows its ring around the whole card. */
+#store-detail-title:focus-visible { outline: none; }
+[data-mod]:focus-visible { outline: none; }
+[data-mod]:focus-visible::after { outline: 2px solid var(--color-accent); outline-offset: -1px; }
 
 .drag { -webkit-app-region: drag; }
 .no-drag { -webkit-app-region: no-drag; }
@@ -71,6 +75,9 @@ input, textarea, [contenteditable] { user-select: text; }
 .react-grid-item.react-draggable-dragging > .wf { box-shadow: 0 24px 48px -12px rgb(0 0 0 / 0.6), 0 0 0 1px var(--color-accent); transform: scale(1.01); }
 .wf-resize { position: absolute; z-index: 5; touch-action: none; display: none; }
 .wf-arranging .wf-resize { display: block; }
+/* Focus mode: one widget fills the view; the others stay mounted but hidden. */
+.wf-solo .wf-solo-hidden { visibility: hidden; }
+.wf-solo .wf-solo-item { transform: none !important; left: var(--solo-gap) !important; top: var(--solo-gap) !important; width: calc(100% - 2 * var(--solo-gap)) !important; height: var(--solo-h) !important; z-index: 10; }
 .wf-resize::after { content: ""; position: absolute; border-radius: 999px; background: var(--color-accent); opacity: 0.55; transition: opacity 120ms, transform 120ms; }
 .wf-resize:hover::after { opacity: 1; }
 .wf-resize-s { left: 1.5rem; right: 1.5rem; bottom: -4px; height: 12px; cursor: ns-resize; }

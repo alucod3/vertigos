@@ -98,6 +98,7 @@ pub fn media_window(app: AppHandle, ctx: State<Ctx>, id: String, on_top: bool, a
         let _ = w.close();
     }
     let w = WebviewWindowBuilder::new(&app, "player", WebviewUrl::App(hash.into()))
+        .use_https_scheme(true)
         .title(title)
         .inner_size(640.0, 400.0)
         .min_inner_size(280.0, 160.0)

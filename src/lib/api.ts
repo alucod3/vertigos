@@ -35,6 +35,17 @@ export type RoutineRun = { id: string; name: string; workspaceId?: string; resul
 export type CaptureShortcut = { accelerator: string; registered: boolean; error: string }
 type Rec = Record<string, unknown> & { id: string; createdAt: number; updatedAt: number }
 
+export type FeedData = { title: string; items: { title: string; link: string; date: number | null; image: string }[] }
+export type SiteCheck = { ok: boolean; status: number | null; ms: number; error?: string }
+export type HomeEntity = { id: string; domain: string; state: string; name: string }
+export type ObsStatus = { scene: string; scenes: string[]; recording: boolean; recordMs: number; streaming: boolean; streamMs: number }
+export type VaultNote = { rel: string; name: string; folder: string; mtime: number; snippet?: string }
+export type Sensors = {
+  cpu: number | null; cores: number[]; cpuTemp: number | null; zones: { name: string; temp: number }[]
+  gpus: { name: string; usage: number | null; temp: number | null; memUsed: number | null; memTotal: number | null }[]
+}
+export type UpdateInfo = { version: string; notes: string | null }
+
 export type Bridge = {
   load(): Promise<LoadResult>
   save(state: unknown): Promise<{ ok: true; savedAt: number }>
@@ -125,7 +136,7 @@ export type Bridge = {
     /** Asks in a system dialog, then clears that service's saved session. False when cancelled. */
     logout(service: 'whatsapp' | 'telegram'): Promise<boolean>
     /** Lays the service's own webview over the widget's empty box (CSS pixels), or hides it (null). */
-    place(service: 'whatsapp' | 'telegram', rect: { x: number; y: number; w: number; h: number } | null): Promise<void>
+    place(service: 'whatsapp' | 'telegram', rect: { x: number; y: number; w: number; h: number } | null, pause?: boolean): Promise<void>
     reload(service: 'whatsapp' | 'telegram'): Promise<void>
     /** Unread count from the page title. */
     onUnread(fn: (u: { service: 'whatsapp' | 'telegram'; count: number }) => void): () => void
@@ -134,6 +145,39 @@ export type Bridge = {
   }
   /** Title-bar buttons (the window has no Windows frame). */
   window: { minimize(): Promise<void>; toggleMaximize(): Promise<void>; close(): Promise<void> }
+  /** RSS/Atom feeds, read in Rust. */
+  feeds: { fetch(url: string): Promise<FeedData> }
+  /** Is a site up, and how fast (http(s) only). */
+  sites: { check(url: string): Promise<SiteCheck> }
+  /** Home Assistant: the token stays in Rust; the screen never receives it. */
+  home: {
+    config(): Promise<{ url: string | null; connected: boolean }>
+    connect(url: string, token: string): Promise<{ url: string; connected: boolean }>
+    disconnect(): Promise<void>
+    states(): Promise<HomeEntity[]>
+    call(entity: string, action: 'toggle' | 'on' | 'off' | 'activate'): Promise<void>
+  }
+  /** OBS through obs-websocket 5; address and password stay in Rust. */
+  obs: {
+    status(): Promise<ObsStatus>
+    act(action: 'SetCurrentProgramScene' | 'ToggleRecord' | 'ToggleStream', scene?: string): Promise<void>
+    config(): Promise<{ host: string; port: number; hasPassword: boolean }>
+    /** password undefined keeps the saved one; '' clears it. Tests the connection before saving. */
+    setConfig(host: string, port: number, password?: string): Promise<void>
+  }
+  /** Obsidian vault: read-only, never outside the chosen folder. */
+  vault: {
+    info(): Promise<{ path: string; name: string } | null>
+    pick(): Promise<{ path: string; name: string } | null>
+    list(): Promise<VaultNote[]>
+    search(q: string): Promise<VaultNote[]>
+    read(rel: string): Promise<string>
+    open(rel: string): Promise<void>
+  }
+  /** CPU/GPU usage and temperatures, no kernel driver. */
+  sensors: { read(): Promise<Sensors> }
+  /** A new version already downloaded (signature checked in Rust); now() restarts into it. */
+  update: { ready(): Promise<UpdateInfo | null>; now(): Promise<void>; onReady(fn: (u: UpdateInfo) => void): () => void }
   platform: string
 }
 
@@ -147,6 +191,7 @@ const rows = (): Row[] => JSON.parse(localStorage.getItem(DB_KEY) ?? '[]')
 const setRows = (r: Row[]) => localStorage.setItem(DB_KEY, JSON.stringify(r))
 const clean = ({ _entity, _deleted, ...r }: Row): Rec => r
 
+const DESKTOP = 'Funciona no app desktop.'
 const browserBridge: Bridge = {
   async load() {
     const raw = localStorage.getItem(KEY)
@@ -233,6 +278,13 @@ const browserBridge: Bridge = {
   music: { async send() { return { error: 'O controle de música funciona no app desktop.' } }, async openSpotify() { return 'web' as const } },
   messenger: { async logout() { return false }, async openWhatsAppApp() { return 'download' as const }, async place() {}, async reload() {}, onUnread() { return () => {} } },
   window: { async minimize() {}, async toggleMaximize() {}, async close() {} },
+  update: { async ready() { return null }, async now() {}, onReady: () => () => {} },
+  feeds: { async fetch() { throw new Error(DESKTOP) } },
+  sites: { async check() { throw new Error(DESKTOP) } },
+  home: { async config() { return { url: null, connected: false } }, async connect() { throw new Error(DESKTOP) }, async disconnect() {}, async states() { return [] }, async call() { throw new Error(DESKTOP) } },
+  obs: { async status() { throw new Error(DESKTOP) }, async act() { throw new Error(DESKTOP) }, async config() { return { host: '127.0.0.1', port: 4455, hasPassword: false } }, async setConfig() { throw new Error(DESKTOP) } },
+  vault: { async info() { return null }, async pick() { throw new Error(DESKTOP) }, async list() { return [] }, async search() { return [] }, async read() { throw new Error(DESKTOP) }, async open() { throw new Error(DESKTOP) } },
+  sensors: { async read() { throw new Error(DESKTOP) } },
   calendar: {
     async list() { return [] },
     async add() { throw new Error('Disponível no app desktop.') },

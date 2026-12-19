@@ -43,16 +43,17 @@ export function MessengerHost() {
   const active = (Object.keys(SERVICES) as Service[]).filter((s) => !state.prefs.removed.includes(s) && state.workspaces.some((ws) => ws.widgets.some((w) => w.type === s && !w.hidden)))
   useEffect(() => api.messenger.onUnread(({ service, count }) => { if (unread.get(service) !== count) { unread.set(service, count); notify() } }), [])
   if (!isDesktop) return null
-  return <>{(Object.keys(SERVICES) as Service[]).map((s) => <View key={s} service={s} active={active.includes(s)} />)}</>
+  const pauseOf = (s: Service) => state.workspaces.some((ws) => ws.widgets.some((w) => w.type === s && w.settings.pauseHidden === true))
+  return <>{(Object.keys(SERVICES) as Service[]).map((s) => <View key={s} service={s} active={active.includes(s)} pause={pauseOf(s)} />)}</>
 }
 
-function View({ service, active }: { service: Service; active: boolean }) {
+function View({ service, active, pause }: { service: Service; active: boolean; pause: boolean }) {
   const [, setTick] = useState(0)
   const editing = useEditing()
   useEffect(() => subscribe(() => setTick((n) => n + 1)), [])
   const slot = active ? slots.get(service) : undefined
 
-  // Follow the slot on resize and scroll (plus a light check while it is on screen, for moves that resize nothing).
+  // Follow the slot on resize, scroll and layout changes (a grid move changes an element's style or class).
   useEffect(() => {
     let last = ''
     const follow = () => {
@@ -61,19 +62,18 @@ function View({ service, active }: { service: Service; active: boolean }) {
       const key = r && r.width > 0 && r.height > 0 && !covered && !document.hidden ? `${Math.round(r.left)},${Math.round(r.top)},${Math.round(r.width)},${Math.round(r.height)}` : 'hidden'
       if (key === last) return
       last = key
-      api.messenger.place(service, key === 'hidden' ? null : { x: r!.left, y: r!.top, w: r!.width, h: r!.height }).catch(() => {})
+      api.messenger.place(service, key === 'hidden' ? null : { x: r!.left, y: r!.top, w: r!.width, h: r!.height }, pause).catch(() => {})
     }
     follow()
     const ro = new ResizeObserver(follow)
     if (slot) ro.observe(slot)
     ro.observe(document.documentElement)
     const mo = new MutationObserver(follow)
-    mo.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['open'], childList: true })
+    mo.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['open', 'style', 'class'], childList: true })
     window.addEventListener('scroll', follow, true)
     window.addEventListener('resize', follow)
-    const id = setInterval(follow, 400)
-    return () => { ro.disconnect(); mo.disconnect(); window.removeEventListener('scroll', follow, true); window.removeEventListener('resize', follow); clearInterval(id); api.messenger.place(service, null).catch(() => {}) }
-  }, [service, slot, editing])
+    return () => { ro.disconnect(); mo.disconnect(); window.removeEventListener('scroll', follow, true); window.removeEventListener('resize', follow); api.messenger.place(service, null, pause).catch(() => {}) }
+  }, [service, slot, editing, pause])
 
   return null
 }

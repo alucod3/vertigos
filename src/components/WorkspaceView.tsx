@@ -48,6 +48,8 @@ export function WorkspaceView({ ws, onAddWidget }: { ws: Workspace; onAddWidget:
     return () => { scrollPos.set(ws.id, el.scrollTop) }
   }, [ws.id])
 
+  useLayoutEffect(() => { if (focusId) scroller.current!.scrollTop = 0 }, [focusId])
+
   // Live size while a widget is being resized, for its badge.
   const [live, setLive] = useState<{ id: string; w: number; h: number }>()
 
@@ -103,7 +105,7 @@ export function WorkspaceView({ ws, onAddWidget }: { ws: Workspace; onAddWidget:
           <Button variant="primary" onClick={() => setEditing(false)}><Check size={15} /> Concluir <span className="text-xs opacity-70">Esc</span></Button>
         </div>
       )}
-      <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto" role="tabpanel" aria-label={ws.name}>
+      <div ref={scroller} className={`min-h-0 flex-1 ${focused ? 'overflow-hidden' : 'overflow-y-auto'}`} role="tabpanel" aria-label={ws.name}>
         {visible.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center gap-4 p-8 text-center">
             <div className="grid size-14 place-items-center rounded-2xl border border-line bg-s2 text-faint"><LayoutGrid size={26} /></div>
@@ -113,10 +115,13 @@ export function WorkspaceView({ ws, onAddWidget }: { ws: Workspace; onAddWidget:
             </div>
             <Button variant="primary" onClick={onAddWidget}><Plus size={16} /> Adicionar widget</Button>
           </div>
-        ) : focused ? (
-          <div className="flex h-full flex-col p-3">{frame(focused, true)}</div>
         ) : (
-          <div ref={containerRef} className={canArrange ? 'wf-arranging select-none' : undefined}>
+          // Focus mode enlarges one widget in place (CSS), so nothing remounts: a playing video keeps playing.
+          <div
+            ref={containerRef}
+            className={focused ? 'wf-solo' : canArrange ? 'wf-arranging select-none' : undefined}
+            style={focused ? ({ '--solo-h': `${height - 2 * gap}px`, '--solo-gap': `${gap}px` } as React.CSSProperties) : undefined}
+          >
             {mounted && (
               <GridLayout
                 width={width}
@@ -133,10 +138,10 @@ export function WorkspaceView({ ws, onAddWidget }: { ws: Workspace; onAddWidget:
                 onResize={(_l, _o, n) => n && setLive({ id: n.i, w: n.w, h: n.h })}
                 onResizeStop={(l, ...rest) => { setLive(undefined); save(l, ...rest) }}
               >
-                {visible.map((w) => <div key={w.id}>{frame(w)}</div>)}
+                {visible.map((w) => <div key={w.id} className={!focused ? undefined : w.id === focused.id ? 'wf-solo-item' : 'wf-solo-hidden'}>{frame(w, w.id === focused?.id)}</div>)}
               </GridLayout>
             )}
-            {!fit && (
+            {!fit && !focused && (
               <div className="px-3 pb-3">
                 <button
                   onClick={onAddWidget}

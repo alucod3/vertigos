@@ -162,7 +162,7 @@ export function Modal({ open, onClose, children, className = '', label }: { open
   )
 }
 
-export function TextInput(p: React.InputHTMLAttributes<HTMLInputElement>) {
+export function TextInput(p: React.ComponentProps<'input'>) {
   return (
     <input
       {...p}

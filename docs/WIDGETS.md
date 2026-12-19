@@ -142,6 +142,12 @@ As coleções (`Collection`) têm `items` (`undefined` enquanto carrega), `error
 | `routines` | Rodar rotinas e ver os atalhos globais delas. |
 | `capture` | Atalho da captura rápida e abrir a caixa de captura. |
 | `noteHistory` | Versões anteriores de uma nota. |
+| `feeds` | Baixar feeds RSS/Atom (pelo Rust). |
+| `sites` | Conferir se um endereço http(s) responde e em quanto tempo. |
+| `home` | Home Assistant: estados, ligar/desligar/ativar; o token nunca volta para a tela. |
+| `obs` | OBS pelo obs-websocket 5: cenas, gravação e live (ações em lista fechada). |
+| `vault` | Ler notas .md de uma pasta escolhida pelo usuário (só leitura, sem pastas ocultas). |
+| `sensors` | Uso e temperatura de CPU e GPU, sem driver. |
 
 Uma capacidade nova é uma mudança revisada no Rust (o comando que valida a entrada) e em `src/widgets/sdk.ts`, num PR separado do widget.
 

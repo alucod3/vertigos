@@ -9,6 +9,12 @@ pub mod info;
 pub mod media;
 pub mod messenger;
 pub mod music;
+pub mod update;
+pub mod web;
+pub mod home;
+pub mod obs;
+pub mod vault;
+pub mod sensors;
 
 use db::Db;
 use serde_json::{json, Value};
@@ -129,6 +135,8 @@ fn create_main(app: &AppHandle) -> tauri::Result<()> {
     let ctx = app.state::<Ctx>();
     let ws = window_state(&ctx);
     let w = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+        // https://tauri.localhost: embeds like Twitch only play inside a secure page.
+        .use_https_scheme(true)
         .title("VertigOS")
         .min_inner_size(360.0, 480.0)
         .decorations(false)
@@ -186,6 +194,7 @@ pub fn show_capture(app: &AppHandle) {
         Some(w) => w,
         None => {
             let Ok(w) = WebviewWindowBuilder::new(app, "capture", WebviewUrl::App("index.html#capture".into()))
+                .use_https_scheme(true)
                 .title("Captura rápida")
                 .inner_size(560.0, 168.0)
                 .decorations(false)
@@ -310,7 +319,7 @@ fn trusted(w: &tauri::Webview) -> bool {
 }
 /// `localhost` é o servidor do Vite: só vale em build de debug; em release, só as páginas embutidas.
 fn trusted_url(u: &url::Url, debug: bool) -> bool {
-    u.scheme() == "tauri" || u.host_str() == Some("tauri.localhost") || (debug && u.host_str() == Some("localhost"))
+    u.scheme() == "tauri" || (u.host_str() == Some("tauri.localhost") && matches!(u.scheme(), "http" | "https")) || (debug && u.host_str() == Some("localhost"))
 }
 
 #[cfg(test)]
@@ -321,6 +330,7 @@ mod tests {
     fn localhost_only_in_debug() {
         let u = |s: &str| url::Url::parse(s).unwrap();
         assert!(trusted_url(&u("http://tauri.localhost/index.html"), false));
+        assert!(trusted_url(&u("https://tauri.localhost/index.html"), false));
         assert!(trusted_url(&u("tauri://localhost/index.html"), false));
         assert!(!trusted_url(&u("http://localhost:5199/"), false));
         assert!(trusted_url(&u("http://localhost:5199/"), true));
@@ -344,21 +354,35 @@ pub fn run() {
         dictation::dictation_status, dictation::dictation_ensure, dictation::dictation_open_handy, dictation::dictation_history, dictation::dictation_install,
         music::music_send, music::music_open_spotify,
         messenger::messenger_place, messenger::messenger_reload, messenger::messenger_logout, messenger::messenger_open_whatsapp_app,
+        update::update_ready, update::update_now,
+        web::feed_fetch, web::site_check,
+        home::home_config, home::home_connect, home::home_disconnect, home::home_states, home::home_call,
+        obs::obs_status, obs::obs_do, obs::obs_config, obs::obs_set_config,
+        vault::vault_info, vault::vault_pick, vault::vault_list, vault::vault_search, vault::vault_read, vault::vault_open,
+        sensors::sensors_read,
         win_minimize, win_toggle_maximize, win_close,
     ]);
-    tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+    let mut builder = tauri::Builder::default();
+    // A test copy with its own data folder runs beside the user's app instead of handing off to it.
+    if let Some(d) = std::env::var_os("VERTIGOS_USER_DATA") {
+        // Its own WebView2 profile too, so it never shares the browser of the installed app.
+        std::env::set_var("WEBVIEW2_USER_DATA_FOLDER", PathBuf::from(d).join("webview2"));
+    } else {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| {
             if let Some(w) = app.get_webview_window("main") {
                 let _ = w.unminimize();
                 let _ = w.show();
                 let _ = w.set_focus();
             }
-        }))
+        }));
+    }
+    builder
         .plugin(tauri_plugin_global_shortcut::Builder::new().with_handler(|app, sc, ev| {
             if ev.state() == ShortcutState::Pressed {
                 on_shortcut(app, sc)
             }
         }).build())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_clipboard_manager::init())
@@ -413,10 +437,16 @@ pub fn run() {
             register_capture(&handle, &accel);
             register_routine_keys(&handle);
             create_main(&handle)?;
+            update::start(&handle);
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("erro ao iniciar o VertigOS");
+        .build(tauri::generate_context!())
+        .expect("erro ao iniciar o VertigOS")
+        .run(|app, e| {
+            if let tauri::RunEvent::Exit = e {
+                update::on_exit(app);
+            }
+        });
 }
 
 // Botões da barra de título (a janela não tem moldura do Windows).

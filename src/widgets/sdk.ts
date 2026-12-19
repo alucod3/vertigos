@@ -26,6 +26,12 @@ export type NativeApi = {
   routines: Bridge['routines']
   capture: Pick<Bridge['capture'], 'getShortcut' | 'show'>
   noteHistory: Bridge['db']['history']
+  feeds: Bridge['feeds']
+  sites: Bridge['sites']
+  home: Bridge['home']
+  obs: Bridge['obs']
+  vault: Bridge['vault']
+  sensors: Bridge['sensors']
 }
 export type Capability = keyof NativeApi
 
@@ -104,4 +110,4 @@ export const defineWidget = <C extends Capability = never>(m: WidgetManifest<C>)
 
 export { DataGate, SaveBadge, useAutosave, ago, dueLabel, errMsg, type SaveState } from './shared/kit.tsx'
 export { today, uid } from '../lib/data.ts'
-export type { CalEvent, CalendarInfo, CaptureShortcut, MusicState, RoutineRun, SystemStats, Weather } from '../lib/api.ts'
+export type { CalEvent, CalendarInfo, CaptureShortcut, FeedData, HomeEntity, MusicState, ObsStatus, RoutineRun, Sensors, SiteCheck, SystemStats, VaultNote, Weather } from '../lib/api.ts'

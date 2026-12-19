@@ -35,7 +35,7 @@ pub fn unread_from_title(t: &str) -> u32 {
 
 /// Põe o mensageiro sobre o espaço do widget (rect) ou o esconde (None). Cria na primeira vez.
 #[tauri::command(async)]
-pub fn messenger_place(app: AppHandle, ctx: State<Ctx>, service: String, rect: Option<Rect>) -> R<()> {
+pub fn messenger_place(app: AppHandle, ctx: State<Ctx>, service: String, rect: Option<Rect>, pause: Option<bool>) -> R<()> {
     let (_, url, host) = self::service(&service)?;
     let lbl = label(&service);
     let wv = match app.get_webview(&lbl) {
@@ -74,14 +74,82 @@ pub fn messenger_place(app: AppHandle, ctx: State<Ctx>, service: String, rect: O
         Some(r) if r.w > 0.0 && r.h > 0.0 => {
             let _ = wv.set_position(LogicalPosition::new(r.x, r.y));
             let _ = wv.set_size(LogicalSize::new(r.w, r.h));
+            next_turn(&service);
             let _ = wv.show();
+            rest(&wv, Rest::Awake);
         }
         _ => {
             let _ = wv.hide();
+            // Hidden it keeps running (messages, unread count) on less memory; paused only if the user chose it.
+            rest(&wv, Rest::Light);
+            let turn = next_turn(&service);
+            if pause == Some(true) {
+                std::thread::spawn(move || {
+                    std::thread::sleep(PAUSE_AFTER);
+                    if current_turn(&service) == turn {
+                        rest(&wv, Rest::Paused);
+                    }
+                });
+            }
         }
     }
     Ok(())
 }
+
+/// How long a messenger stays hidden before it is paused (when the user turned pausing on).
+const PAUSE_AFTER: std::time::Duration = std::time::Duration::from_secs(120);
+static TURNS: std::sync::Mutex<Vec<(String, u64)>> = std::sync::Mutex::new(Vec::new());
+/// Each show/hide starts a new turn, so a pending pause from an older hide does nothing.
+fn next_turn(service: &str) -> u64 {
+    let mut t = TURNS.lock().unwrap();
+    match t.iter_mut().find(|(s, _)| s == service) {
+        Some((_, n)) => {
+            *n += 1;
+            *n
+        }
+        None => {
+            t.push((service.into(), 1));
+            1
+        }
+    }
+}
+fn current_turn(service: &str) -> u64 {
+    TURNS.lock().unwrap().iter().find(|(s, _)| s == service).map_or(0, |(_, n)| *n)
+}
+
+#[derive(Clone, Copy)]
+enum Rest {
+    Awake,
+    Light,
+    Paused,
+}
+
+/// WebView2 memory level, and suspend/resume (suspend only works while hidden; showing resumes it).
+#[cfg(windows)]
+fn rest(wv: &tauri::Webview, how: Rest) {
+    let _ = wv.with_webview(move |p| unsafe {
+        use webview2_com::Microsoft::Web::WebView2::Win32::*;
+        use windows_core::Interface;
+        let Ok(core) = p.controller().CoreWebView2() else { return };
+        if let Ok(c) = core.cast::<ICoreWebView2_19>() {
+            let level = if matches!(how, Rest::Awake) { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL } else { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW };
+            let _ = c.SetMemoryUsageTargetLevel(level);
+        }
+        if let Ok(c) = core.cast::<ICoreWebView2_3>() {
+            match how {
+                Rest::Awake => {
+                    let _ = c.Resume();
+                }
+                Rest::Paused => {
+                    let _ = c.TrySuspend(&webview2_com::TrySuspendCompletedHandler::create(Box::new(|_, _| Ok(()))));
+                }
+                Rest::Light => {}
+            }
+        }
+    });
+}
+#[cfg(not(windows))]
+fn rest(_: &tauri::Webview, _: Rest) {}
 
 #[tauri::command]
 pub fn messenger_reload(app: AppHandle, service: String) -> R<()> {

@@ -7,7 +7,7 @@ import type { Capability, WidgetManifest } from './sdk.ts'
 
 const found = import.meta.glob<{ default: WidgetManifest<Capability> }>('./*/manifest.ts', { eager: true })
 const SIZES: WidgetSize[] = ['sm', 'md', 'lg', 'xl', 'fill']
-const CATEGORIES = ['Essenciais', 'Produtividade', 'Comunicação', 'Criação', 'Mídia', 'Automação', 'Ferramentas']
+export const CATEGORIES = ['Essenciais', 'Produtividade', 'Comunicação', 'Criação', 'Mídia', 'Automação', 'Ferramentas']
 
 /** Why a manifest can't be loaded, or null when it is fine. */
 export function manifestProblem(folder: string, m: WidgetManifest<Capability> | undefined, seen: Set<string>): string | null {

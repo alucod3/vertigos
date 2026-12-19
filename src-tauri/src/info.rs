@@ -154,7 +154,7 @@ pub async fn info_rate(ctx: State<'_, Ctx>, from: String, to: String) -> R<Value
 
 // ---- Carga deste computador: CPU e rede pela diferença entre duas leituras.
 pub struct Sys {
-    sys: sysinfo::System,
+    pub(crate) sys: sysinfo::System,
     nets: sysinfo::Networks,
     last: Option<Instant>,
 }

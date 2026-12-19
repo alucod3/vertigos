@@ -54,7 +54,7 @@ async function launch() {
   let target
   for (let i = 0; i < 60 && !target; i++) {
     await sleep(250)
-    try { target = (await pages()).find((t) => t.url.startsWith('http://tauri.localhost') && !t.url.includes('#')) } catch {}
+    try { target = (await pages()).find((t) => /^https?:\/\/tauri\.localhost/.test(t.url) && !t.url.includes('#')) } catch {}
   }
   assert.ok(target, 'window never appeared')
   const page = await connect(target)
