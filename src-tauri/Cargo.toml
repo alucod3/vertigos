@@ -1,6 +1,6 @@
 [package]
 name = "vertigos"
-version = "0.5.0"
+version = "0.5.1"
 license = "MIT"
 description = "VertigOS: ambiente pessoal para monitor vertical"
 edition = "2021"
