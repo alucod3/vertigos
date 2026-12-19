@@ -1,6 +1,6 @@
 # VertigOS
 
-Ambiente de trabalho pessoal para monitor vertical. Um app desktop (Windows) com workspaces e widgets: captura rápida, caixa de entrada, tarefas, projetos, notas, Quick Access, Creative Hub (swipe file), Media Center e automações.
+Ambiente de trabalho pessoal para monitor vertical. Um app desktop (Windows) com workspaces e widgets: captura rápida, caixa de entrada, tarefas, projetos, notas, Quick Access, Creative Hub (swipe file), Media Center, automações e widgets que qualquer pessoa pode escrever.
 
 Tudo fica no seu computador, num banco SQLite local, com backup diário.
 
@@ -35,19 +35,38 @@ Seus dados ficam em `%APPDATA%\vertigos` (`vertigos.db`, `backups\`, `logs\`).
 
 ## Desenvolver
 
-O app é em Rust (Tauri 2) com a interface em React rodando no WebView2 do Windows. Requer Node.js 24+, Rust e um linker C. Sem o Visual Studio Build Tools, funciona com o llvm-mingw portátil (já configurado em `src-tauri/.cargo/config.toml` e `src-tauri/rust-toolchain.toml`):
+O app é em Rust (Tauri 2) com a interface em React rodando no WebView2 do Windows. Requer Node.js 24+ e o Rust padrão (`rustup`, toolchain MSVC, com o Visual Studio Build Tools e a carga "Desenvolvimento para desktop com C++").
 
 ```powershell
-$env:PATH = "$env:USERPROFILE\tools\llvm-mingw\bin;$env:PATH"
 npm install
 npm run dev        # app com recarga ao vivo
 npm test           # testes da interface (node:test) e do Rust (cargo test)
-npm run dist       # gera o instalador em src-tauri\target\...\release\bundle\nsis
+npm run dist       # gera o instalador em src-tauri\target\release\bundle\nsis
 npx tauri build --debug --no-bundle; node scripts/smoke.mjs   # teste completo no app real (pasta de dados temporária)
 ```
 
+**Sem o Visual Studio Build Tools (opcional):** dá para compilar com o [llvm-mingw](https://github.com/mstorsjo/llvm-mingw) portátil. Instale o toolchain `rustup toolchain install stable-x86_64-pc-windows-gnullvm` e, no PowerShell, antes dos comandos acima:
+
+```powershell
+$env:PATH = "$env:USERPROFILE\tools\llvm-mingw\bin;$env:PATH"   # a pasta bin do llvm-mingw
+$env:RUSTUP_TOOLCHAIN = "stable-x86_64-pc-windows-gnullvm"
+$env:CARGO_BUILD_TARGET = "x86_64-pc-windows-gnullvm"
+$env:CARGO_TARGET_X86_64_PC_WINDOWS_GNULLVM_LINKER = "x86_64-w64-mingw32-clang"
+$env:CC_x86_64_pc_windows_gnullvm = "x86_64-w64-mingw32-clang"
+$env:CXX_x86_64_pc_windows_gnullvm = "x86_64-w64-mingw32-clang++"
+$env:AR_x86_64_pc_windows_gnullvm = "llvm-ar"
+```
+
+Com `CARGO_BUILD_TARGET` definido, os binários saem em `src-tauri\target\x86_64-pc-windows-gnullvm\...`.
+
 Se a compilação falhar com caminho não encontrado, a pasta passou de 260 caracteres: mapeie uma letra curta (`subst V: <pasta>`) e rode de `V:\`.
+
+**Criar um widget:** cada widget é uma pasta em `src/widgets/<id>/` com `manifest.ts` e o componente; nenhum outro arquivo muda. O passo a passo está em [docs/WIDGETS.md](docs/WIDGETS.md). Antes de abrir um PR, leia o [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Segurança
 
-Toda a lógica de sistema fica no Rust: banco, arquivos, atalhos, rede, processos. A tela não tem Node nem rede (CSP); cada comando confere de qual janela veio e valida os dados. Caminhos e links são conferidos no Rust; scripts só rodam com autorização explícita por arquivo; WhatsApp e Telegram rodam em WebView2 próprio, sem acesso aos comandos do app. Detalhes em [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md); testes de usabilidade em [docs/USABILITY-AUDIT.md](docs/USABILITY-AUDIT.md).
+Toda a lógica de sistema fica no Rust: banco, arquivos, atalhos, rede, processos. A tela não tem Node nem rede (CSP); cada comando confere de qual janela veio e valida os dados. Caminhos e links são conferidos no Rust; scripts só rodam com autorização explícita por arquivo; WhatsApp e Telegram rodam em WebView2 próprio, sem acesso aos comandos do app. Detalhes em [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Licença
+
+[MIT](LICENSE).

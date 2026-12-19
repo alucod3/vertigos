@@ -14,7 +14,7 @@ test('links become the service player; unknown links stay as they are', () => {
   assert.match(playerUrl('https://www.twitch.tv/gaules', true, 0, 'tauri.localhost'), /parent=tauri\.localhost/)
 })
 
-import { runSummary } from '../src/widgets/routine-logic.ts'
+import { runSummary } from '../src/widgets/routines/logic.ts'
 import { sanitize } from '../src/lib/entities.ts'
 test('routines: summary names what failed; bad actions are refused', () => {
   assert.equal(runSummary({ id: 'r', name: 'Edição', results: [{ id: '1', label: 'Premiere', ok: true }, { id: '2', label: 'roteiro.docx', ok: false, error: 'Não encontrado.' }] }),

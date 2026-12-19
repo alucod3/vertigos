@@ -1,8 +1,9 @@
 import { Eye, Plus, Store, X } from 'lucide-react'
+import { useCallback } from 'react'
 import { setStoreOpen } from './ModuleStore.tsx'
 import { widget, activeWorkspace, type WidgetType } from '../state/model.ts'
 import { useStore } from '../state/store.tsx'
-import { installed, widgetDef } from '../widgets/registry.ts'
+import { installed, widgetDef } from '../widgets/index.ts'
 import { Button, IconButton, Modal } from './ui.tsx'
 
 export const revealWidget = (id: string) =>
@@ -13,10 +14,32 @@ export const revealWidget = (id: string) =>
   }, 60)
 
 export function addWidgetOfType(dispatch: ReturnType<typeof useStore>['dispatch'], type: WidgetType) {
-  const def = widgetDef(type)!
-  const w = widget(type, { size: def.size, span: def.span })
+  const def = widgetDef(type)
+  const w = widget(type, { size: def?.size ?? 'md', span: def?.span ?? 1 })
   dispatch({ type: 'widget/add', widget: w })
   revealWidget(w.id)
+}
+
+/** Brings a widget of this type into view: here, else in the workspace that has one, else adds it here. */
+export function useShowWidget() {
+  const { state, dispatch } = useStore()
+  return useCallback((type: WidgetType) => {
+    const here = activeWorkspace(state).widgets.find((w) => w.type === type)
+    if (here) {
+      if (here.hidden || here.collapsed) dispatch({ type: 'widget/update', id: here.id, patch: { hidden: false, collapsed: false } })
+      revealWidget(here.id)
+      return
+    }
+    const ws = state.workspaces.find((x) => x.widgets.some((w) => w.type === type && !w.hidden))
+    const there = ws?.widgets.find((w) => w.type === type && !w.hidden)
+    if (ws && there) {
+      dispatch({ type: 'workspace/activate', id: ws.id })
+      if (there.collapsed) dispatch({ type: 'widget/update', id: there.id, patch: { collapsed: false } })
+      revealWidget(there.id)
+      return
+    }
+    addWidgetOfType(dispatch, type)
+  }, [state, dispatch])
 }
 
 export function AddWidgetDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -51,8 +74,8 @@ export function AddWidgetDialog({ open, onClose }: { open: boolean; onClose: () 
           {categories.map((c) => (
             <Group key={c} title={c}>
               {modules.filter((d) => d.category === c).map((d) => (
-                <Row key={d.type} icon={d.icon} name={d.name} description={d.description}>
-                  <Button onClick={() => { addWidgetOfType(dispatch, d.type); onClose() }}>
+                <Row key={d.id} icon={d.icon} name={d.name} description={d.description}>
+                  <Button onClick={() => { addWidgetOfType(dispatch, d.id); onClose() }}>
                     <Plus size={14} /> Adicionar
                   </Button>
                 </Row>

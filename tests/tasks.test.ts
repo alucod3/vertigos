@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { matches, toggled, visible } from '../src/widgets/task-logic.ts'
+import { matches, toggled, visible } from '../src/widgets/shared/task-logic.ts'
 import { fold, sanitize } from '../src/lib/entities.ts'
 import type { Task } from '../src/lib/entities.ts'
 
@@ -42,7 +42,7 @@ test('accent-insensitive folding and shortcut kinds are enforced', () => {
   assert.deepEqual(sanitize('shortcuts', { name: 'x', target: 'https://a.com', kind: 'url', extra: 1 }), { name: 'x', target: 'https://a.com', kind: 'url' })
 })
 
-import { nextDue, nextOccurrence } from '../src/widgets/task-logic.ts'
+import { nextDue, nextOccurrence } from '../src/widgets/shared/task-logic.ts'
 
 test('repeating tasks: next date is after today and never drifts', () => {
   assert.equal(nextDue('2026-12-18', 'daily', '2026-12-18'), '2026-12-19')

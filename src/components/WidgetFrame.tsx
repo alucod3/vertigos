@@ -4,7 +4,9 @@ import { HEADER_REM, weight } from './bento.ts'
 import { nearestSize, setEditing, SIZES, useEditing } from '../state/layoutEdit.ts'
 import type { WidgetInstance, WidgetSize } from '../state/model.ts'
 import { useStore } from '../state/store.tsx'
-import { widgetDef } from '../widgets/registry.ts'
+import { widgetDef } from '../widgets/index.ts'
+import type { Capability, WidgetManifest } from '../widgets/sdk.ts'
+import { useWidgetContext } from './widget-context.ts'
 import { ErrorBoundary } from './ErrorBoundary.tsx'
 import { IconButton, Menu, type MenuItem } from './ui.tsx'
 
@@ -78,7 +80,7 @@ export function WidgetFrame({ w, upTo, downTo, cols, dragOver, onDragStart, onDr
   const items: MenuItem[] = [
     ...(onToggleFocus ? [{ label: focused ? 'Sair do foco' : 'Focar (só este widget)', icon: focused ? <Minimize size={14} /> : <Maximize size={14} />, hint: focused ? 'Esc' : undefined, onSelect: onToggleFocus }] : []),
     { label: 'Renomear', icon: <Pencil size={14} />, onSelect: () => setRenaming(true) },
-    ...(def?.duplicable ? [{ label: 'Duplicar', icon: <Copy size={14} />, onSelect: () => dispatch({ type: 'widget/duplicate', id: w.id }) }] : []),
+    ...(def?.multiple ? [{ label: 'Duplicar', icon: <Copy size={14} />, onSelect: () => dispatch({ type: 'widget/duplicate', id: w.id }) }] : []),
     ...(editing ? [
       { label: 'Mover para cima', icon: <ArrowUp size={14} />, hint: 'Alt+↑', disabled: upTo === null, onSelect: () => move(upTo!) },
       { label: 'Mover para baixo', icon: <ArrowDown size={14} />, hint: 'Alt+↓', disabled: downTo === null, onSelect: () => move(downTo!) },
@@ -96,7 +98,6 @@ export function WidgetFrame({ w, upTo, downTo, cols, dragOver, onDragStart, onDr
   // A full-width "fill" widget in the grid takes the screen height (minus the app bars), like it does in one column.
   const fullScreen = w.size === 'fill' && !w.collapsed && cols > 1 && Math.min(w.span, cols) === cols
   const Icon = def?.icon ?? Puzzle
-  const Body = def?.Component
 
   return (
     <section
@@ -170,10 +171,10 @@ export function WidgetFrame({ w, upTo, downTo, cols, dragOver, onDragStart, onDr
         <div className="relative grid min-h-0 flex-1">
           {/* While adjusting, the content is not usable: drags and the corner handle must reach the frame. */}
           {editing && <div aria-hidden className="absolute inset-0 z-[1] bg-bg/50" />}
-          {Body ? (
+          {def ? (
             <ErrorBoundary module={title}>
               <Suspense fallback={<div className="p-4 text-sm text-faint">Carregando…</div>}>
-                <Body w={w} set={set} />
+                <WidgetBody def={def} w={w} />
               </Suspense>
             </ErrorBoundary>
           ) : (
@@ -205,4 +206,10 @@ export function WidgetFrame({ w, upTo, downTo, cols, dragOver, onDragStart, onDr
       )}
     </section>
   )
+}
+
+/** The widget itself, given only its `ctx` (see src/widgets/sdk.ts). */
+function WidgetBody({ def, w }: { def: WidgetManifest<Capability>; w: WidgetInstance }) {
+  const ctx = useWidgetContext(def, w)
+  return <def.Component ctx={ctx} />
 }

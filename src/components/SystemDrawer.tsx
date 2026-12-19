@@ -5,6 +5,7 @@ import { ACCENTS, activeWorkspace, THEMES } from '../state/model.ts'
 import { useStore } from '../state/store.tsx'
 import { SHORTCUTS } from './shortcuts.ts'
 import { save } from '../lib/data.ts'
+import { accelerator, prettyKey } from '../lib/keys.ts'
 import { Button, IconButton, Kbd, Modal, TextInput } from './ui.tsx'
 
 export type SystemTab = 'general' | 'workspaces' | 'layouts' | 'data'
@@ -300,17 +301,6 @@ function Data() {
   )
 }
 
-
-const KEY_NAMES: Record<string, string> = { ' ': 'Space', ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right', Enter: 'Return' }
-export const prettyKey = (a: string) => a.replace('Control', 'Ctrl').split('+').join(' + ')
-
-/** Key event → Electron accelerator; null while only modifiers are down, '' when Ctrl/Alt is missing. */
-export function accelerator(e: React.KeyboardEvent): string | null {
-  if (['Control', 'Shift', 'Alt', 'Meta'].includes(e.key)) return null
-  if (!e.ctrlKey && !e.altKey) return ''
-  const key = KEY_NAMES[e.key] ?? (e.key.length === 1 ? e.key.toUpperCase() : e.key)
-  return [e.ctrlKey && 'Control', e.altKey && 'Alt', e.shiftKey && 'Shift', key].filter(Boolean).join('+')
-}
 
 const mb = (b: number) => `${(b / 1048576).toFixed(1)} MB`
 

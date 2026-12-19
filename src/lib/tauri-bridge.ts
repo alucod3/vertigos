@@ -1,5 +1,4 @@
-// The desktop bridge: every call goes to a validated Rust command (src-tauri/src). Same shape as the old Electron
-// preload, so the widgets did not change.
+// The desktop bridge: every call goes to a validated Rust command (src-tauri/src/cmd.rs and neighbours).
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import type { Bridge } from './api.ts'
@@ -8,7 +7,7 @@ import type { Bridge } from './api.ts'
 const call = <T>(cmd: string, args?: Record<string, unknown>) =>
   invoke<T>(cmd, args).catch((e: unknown) => { throw e instanceof Error ? e : new Error(String(e)) })
 
-/** listen() is async; this returns a synchronous unsubscribe like the old bridge. */
+/** listen() is async; this returns a synchronous unsubscribe. */
 function on<T>(event: string, fn: (payload: T) => void): () => void {
   let off: (() => void) | undefined
   let gone = false
@@ -20,7 +19,7 @@ export const tauriBridge: Bridge = {
   load: () => call('store_load'),
   save: (state) => call('store_save', { state }),
   // No synchronous IPC here: the window waits for the async save before closing (see store.tsx).
-  saveSync(state) { call('store_save', { state }).catch(() => {}); return { ok: true } },
+  saveSync(state) { call('store_save', { state }).catch(() => {}) },
   db: {
     list: (entity) => call('db_list', { entity }),
     upsert: (entity, rec) => call('db_upsert', { entity, rec }),

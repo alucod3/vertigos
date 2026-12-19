@@ -2,8 +2,8 @@ import { Package, Briefcase, Check, CheckSquare, Eye, FileText, Home, Inbox, Lay
 import { save, today } from '../lib/data.ts'
 import { activeWorkspace, widget, type AppState } from '../state/model.ts'
 import type { useStore } from '../state/store.tsx'
-import { installed, WIDGETS } from '../widgets/registry.ts'
-import { errMsg } from '../widgets/common.tsx'
+import { installed, WIDGETS } from '../widgets/index.ts'
+import { errMsg } from '../widgets/sdk.ts'
 import { revealWidget } from './AddWidgetDialog.tsx'
 import { setStoreOpen } from './ModuleStore.tsx'
 import type { Command, Page } from './CommandPalette.tsx'
@@ -24,21 +24,21 @@ export function widgetsPage({ get, dispatch }: Ctx, wsName = activeWorkspace(get
     commands: () => {
       const ws = activeWorkspace(get())
       const removed = get().prefs.removed
-      const fromStore = WIDGETS.filter((d) => removed.includes(d.type)).map((d): Command => ({
-        id: `w-${d.type}`, group: 'Na loja (não instalados)', keywords: `${d.description} ${d.type} instalar`, icon: <d.icon size={15} />, keepOpen: true,
+      const fromStore = WIDGETS.filter((d) => removed.includes(d.id)).map((d): Command => ({
+        id: `w-${d.id}`, group: 'Na loja (não instalados)', keywords: `${d.description} ${d.id} instalar`, icon: <d.icon size={15} />, keepOpen: true,
         label: `Instalar e adicionar ${d.name}`, hint: d.weight?.split(':')[0] ?? 'da loja',
-        run: () => { dispatch({ type: 'prefs/set', patch: { removed: get().prefs.removed.filter((t) => t !== d.type) } }); const w = widget(d.type, { size: d.size, span: d.span }); dispatch({ type: 'widget/add', widget: w }); revealWidget(w.id) },
+        run: () => { dispatch({ type: 'prefs/set', patch: { removed: get().prefs.removed.filter((t) => t !== d.id) } }); const w = widget(d.id, { size: d.size, span: d.span }); dispatch({ type: 'widget/add', widget: w }); revealWidget(w.id) },
       }))
       return [...installed(removed).map((d): Command => {
-        const mine = ws.widgets.filter((w) => w.type === d.type)
+        const mine = ws.widgets.filter((w) => w.type === d.id)
         const hidden = mine.find((w) => w.hidden)
         const shown = mine.find((w) => !w.hidden)
-        const base = { id: `w-${d.type}`, group: d.category, keywords: `${d.description} ${d.type}`, icon: <d.icon size={15} /> }
+        const base = { id: `w-${d.id}`, group: d.category, keywords: `${d.description} ${d.id}`, icon: <d.icon size={15} /> }
         if (hidden && !shown) return { ...base, label: `Mostrar ${d.name}`, hint: 'oculto', keepOpen: true, run: () => dispatch({ type: 'widget/update', id: hidden.id, patch: { hidden: false } }) }
-        if (shown && !d.duplicable) return { ...base, label: d.name, hint: '✓ já está aqui · Enter mostra', run: () => revealWidget(shown.id) }
+        if (shown && !d.multiple) return { ...base, label: d.name, hint: '✓ já está aqui · Enter mostra', run: () => revealWidget(shown.id) }
         return {
           ...base, label: d.name, hint: shown ? '✓ adicionado · Enter adiciona outro' : d.description.split(/[.:]/)[0].slice(0, 38), keepOpen: true,
-          run: () => { const w = widget(d.type, { size: d.size, span: d.span }); dispatch({ type: 'widget/add', widget: w }); revealWidget(w.id) },
+          run: () => { const w = widget(d.id, { size: d.size, span: d.span }); dispatch({ type: 'widget/add', widget: w }); revealWidget(w.id) },
         }
       }), ...fromStore]
     },

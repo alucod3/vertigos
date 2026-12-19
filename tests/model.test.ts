@@ -83,9 +83,9 @@ test('state survives a JSON round trip unchanged', () => {
 test('copies (layouts, duplicates) keep the setup but not a running timer', () => {
   let s = defaultState()
   const timer = s.workspaces.find((w) => w.id === 'work')!.widgets[0]
-  s = run(s, { type: 'widget/settings', id: timer.id, patch: { duration: 600, endAt: 123, done: false } }, { type: 'workspace/activate', id: 'work' })
+  s = run(s, { type: 'widget/settings', id: timer.id, patch: { duration: 600, _endAt: 123, _done: false } }, { type: 'workspace/activate', id: 'work' })
   s = run(s, { type: 'layout/save', name: 'L', id: 'L' }, { type: 'widget/duplicate', id: timer.id })
   assert.deepEqual(s.layouts[0].widgets[0].settings, { duration: 600 })
   assert.deepEqual(activeWorkspace(s).widgets[1].settings, { duration: 600 })
-  assert.equal(activeWorkspace(s).widgets[0].settings.endAt, 123) // the original keeps running
+  assert.equal(activeWorkspace(s).widgets[0].settings._endAt, 123) // the original keeps running
 })

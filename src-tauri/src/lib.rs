@@ -53,7 +53,6 @@ pub struct Ctx {
     pub sys: Mutex<info::Sys>,
     pub icons: Mutex<HashMap<String, Option<String>>>,
     pub http: reqwest::Client,
-    pub migrated_from: Option<String>,
 }
 
 impl Ctx {
@@ -72,7 +71,7 @@ pub fn log_to(file: &PathBuf, msg: &str) {
     }
 }
 
-/// Pasta de dados: a mesma da versão Electron (%APPDATA%\vertigos), então atualizar mantém tudo.
+/// Pasta de dados: %APPDATA%\vertigos (VERTIGOS_USER_DATA troca, para testes).
 fn data_dir(app: &AppHandle) -> PathBuf {
     if let Ok(d) = std::env::var("VERTIGOS_USER_DATA") {
         return PathBuf::from(d);
@@ -307,9 +306,26 @@ fn on_shortcut(app: &AppHandle, sc: &Shortcut) {
 
 /// Só páginas do próprio app (nas janelas do app) chamam comandos.
 fn trusted(w: &tauri::Webview) -> bool {
-    let label_ok = APP_WINDOWS.contains(&w.label());
-    let url_ok = w.url().is_ok_and(|u| matches!(u.host_str(), Some("tauri.localhost") | Some("localhost")) || u.scheme() == "tauri");
-    label_ok && url_ok
+    APP_WINDOWS.contains(&w.label()) && w.url().is_ok_and(|u| trusted_url(&u, cfg!(debug_assertions)))
+}
+/// `localhost` é o servidor do Vite: só vale em build de debug; em release, só as páginas embutidas.
+fn trusted_url(u: &url::Url, debug: bool) -> bool {
+    u.scheme() == "tauri" || u.host_str() == Some("tauri.localhost") || (debug && u.host_str() == Some("localhost"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::trusted_url;
+
+    #[test]
+    fn localhost_only_in_debug() {
+        let u = |s: &str| url::Url::parse(s).unwrap();
+        assert!(trusted_url(&u("http://tauri.localhost/index.html"), false));
+        assert!(trusted_url(&u("tauri://localhost/index.html"), false));
+        assert!(!trusted_url(&u("http://localhost:5199/"), false));
+        assert!(trusted_url(&u("http://localhost:5199/"), true));
+        assert!(!trusted_url(&u("https://evil.example/"), true));
+    }
 }
 
 pub fn run() {
@@ -378,22 +394,6 @@ pub fn run() {
             if let Some(p) = &db.problem {
                 log_to(&log_file, &format!("banco: {p} → {}", db.recovered.as_deref().unwrap_or("")));
             }
-            // A fase 1 guardava o estado em state.json: importa uma vez e guarda o arquivo renomeado.
-            let mut migrated_from = None;
-            let legacy = dir.join("state.json");
-            if db.kv_get("app_state").is_null() && legacy.exists() {
-                if let Some(v) = std::fs::read_to_string(&legacy).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok()) {
-                    db.kv_set("app_state", &v)?;
-                    let _ = std::fs::rename(&legacy, dir.join("state.migrated.json"));
-                    migrated_from = Some("state.json".to_string());
-                }
-            }
-            // Atalho e posição da versão Electron (window.json), uma vez.
-            if db.kv_get("window_state").is_null() {
-                if let Some(v) = std::fs::read_to_string(dir.join("window.json")).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok()) {
-                    db.kv_set("window_state", &json!({ "captureShortcut": v.get("captureShortcut"), "preferredDisplayId": Value::Null }))?;
-                }
-            }
             if let Err(e) = db.backup(&db::today()) {
                 log_to(&log_file, &format!("backup diário falhou: {e}"));
             }
@@ -407,7 +407,6 @@ pub fn run() {
                 sys: Mutex::new(info::Sys::default()),
                 icons: Mutex::new(HashMap::new()),
                 http: reqwest::Client::builder().user_agent("VertigOS").timeout(std::time::Duration::from_secs(15)).build()?,
-                migrated_from,
             });
             let ctx = handle.state::<Ctx>();
             let accel = window_state(&ctx).get("captureShortcut").and_then(Value::as_str).unwrap_or(DEFAULT_CAPTURE_KEY).to_string();

@@ -10,8 +10,8 @@ import { Button, Kbd } from './ui.tsx'
 type Preset = 'keep' | 'default' | 'minimal' | 'empty'
 const PRESETS: { id: Preset; name: string; description: string }[] = [
   { id: 'keep', name: 'Manter meus widgets', description: 'Não muda nada nos workspaces.' },
-  { id: 'default', name: 'Recomendado', description: 'Home com captura, tarefas de hoje e atalhos; Work com tarefas, projetos e timer; notas em Creative e Research.' },
-  { id: 'minimal', name: 'Mínimo', description: 'Só relógio e captura rápida no Home. Os outros workspaces começam vazios.' },
+  { id: 'default', name: 'Recomendado', description: 'Início com captura, tarefas de hoje e atalhos; Trabalho com tarefas, projetos e timer; Creative Hub em Criação e notas em Pesquisa.' },
+  { id: 'minimal', name: 'Mínimo', description: 'Só relógio e captura rápida no Início. Os outros workspaces começam vazios.' },
   { id: 'empty', name: 'Do zero', description: 'Todos os workspaces vazios. Você monta tudo.' },
 ]
 

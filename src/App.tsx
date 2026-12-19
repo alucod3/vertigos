@@ -1,36 +1,37 @@
-import { Palette, Store, Lock, LockOpen, Briefcase, Command as CmdIcon, Home, LayoutGrid, Layers, Play, Plus, Search, Settings, Sparkles, Timer as TimerIcon, X, type LucideIcon } from 'lucide-react'
+import { Palette, Store, Lock, LockOpen, Command as CmdIcon, LayoutGrid, Layers, Plus, Puzzle, Settings, Timer as TimerIcon, X, type LucideIcon } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createFrom, quickCommands, WS_ICONS } from './components/palette-pages.tsx'
 import { toggleEditing, setEditing, useEditing } from './state/layoutEdit.ts'
 import { ModuleStore, setStoreOpen } from './components/ModuleStore.tsx'
 import { MusicHost } from './components/MusicHost.tsx'
 import { MessengerHost, SERVICES, useUnread, type Service } from './components/MessengerHost.tsx'
-import { AddWidgetDialog, addWidgetOfType, revealWidget } from './components/AddWidgetDialog.tsx'
+import { AddWidgetDialog, addWidgetOfType, useShowWidget } from './components/AddWidgetDialog.tsx'
+import { useOpenRecord } from './components/widget-context.ts'
 import { CommandPalette, type Command } from './components/CommandPalette.tsx'
 import { Onboarding } from './components/Onboarding.tsx'
 import { SystemDrawer, type SystemTab } from './components/SystemDrawer.tsx'
-import { Button, IconButton, Kbd } from './components/ui.tsx'
+import { IconButton, Kbd } from './components/ui.tsx'
 import { WorkspaceView } from './components/WorkspaceView.tsx'
-import { activeWorkspace, NEWS_LEVEL, widget, THEMES } from './state/model.ts'
+import { activeWorkspace, THEMES } from './state/model.ts'
 import { useStore } from './state/store.tsx'
-import { installed } from './widgets/registry.ts'
-import * as T from './widgets/timer-logic.ts'
+import { installed, widgetFor } from './widgets/index.ts'
+import * as T from './widgets/timer/logic.ts'
 import { useNow } from './lib/useNow.ts'
 import { api, isDesktop } from './lib/api.ts'
-import { requestOpen } from './lib/open.ts'
-import { errMsg, useShowWidget } from './widgets/common.tsx'
-import { applyRun } from './widgets/routine-logic.ts'
+import { errMsg } from './widgets/sdk.ts'
+import { applyRun } from './widgets/routines/logic.ts'
 import { useRecords } from './lib/data.ts'
-import type { Entity } from './lib/entities.ts'
 import { formatNumber, parse } from './lib/calc.ts'
 import { Calculator, Minus, Square } from 'lucide-react'
-import { CheckSquare, FileText, FolderKanban, Inbox, Lightbulb, Rocket, Workflow, Zap } from 'lucide-react'
+import { Inbox, Workflow, Zap } from 'lucide-react'
 
 const ICONS: Record<string, LucideIcon> = WS_ICONS
 
 export default function App() {
   const { state, dispatch, undoable, status, loadInfo, toasts, dismiss, toast } = useStore()
   const show = useShowWidget()
+  const openRecord = useOpenRecord()
+  const goTo = useCallback((id: string) => dispatch({ type: 'workspace/activate', id }), [dispatch])
   const [palette, setPalette] = useState(false)
   const [adding, setAdding] = useState(false)
   const [system, setSystem] = useState<SystemTab | null>(null)
@@ -85,7 +86,7 @@ export default function App() {
 
   const { items: routines } = useRecords('routines')
   // A routine started by its global hotkey: switch workspace and say what opened.
-  useEffect(() => api.routines.onRan((r) => applyRun(r, dispatch, toast, state.workspaces.map((w) => w.id))), [dispatch, toast, state.workspaces])
+  useEffect(() => api.routines.onRan((r) => applyRun(r, goTo, toast, state.workspaces.map((w) => w.id))), [goTo, toast, state.workspaces])
 
   // Palette pages read the latest state through this, so a page left open sees each change.
   const stateRef = useRef(state)
@@ -100,13 +101,13 @@ export default function App() {
     { id: 'layout-lock', group: 'Ações rápidas', label: 'Bloquear layout', keywords: 'travar concluir fixar', icon: <Lock size={15} />, run: () => setEditing(false) },
     ...(isDesktop ? (routines ?? []).map((r) => ({
       id: `run-${r.id}`, group: 'Automações', label: `Executar rotina: ${r.name}`, keywords: 'run executar automação rotina abrir', icon: <Workflow size={15} />,
-      run: () => { api.routines.run(r.id).then((res) => applyRun(res, dispatch, toast, state.workspaces.map((w) => w.id)), (e) => toast(errMsg(e))) },
+      run: () => { api.routines.run(r.id).then((res) => applyRun(res, goTo, toast, state.workspaces.map((w) => w.id)), (e) => toast(errMsg(e))) },
     })) : []),
     ...state.workspaces.map((w, i) => {
       const I = ICONS[w.icon] ?? LayoutGrid
       return { id: `ws-${w.id}`, group: 'Workspaces', label: `Ir para ${w.name}`, keywords: 'go switch abrir trocar workspace', icon: <I size={15} />, hint: i < 9 ? `Ctrl+${i + 1}` : undefined, run: () => dispatch({ type: 'workspace/activate', id: w.id }) }
     }),
-    ...installed(state.prefs.removed).map((d) => ({ id: `add-${d.type}`, group: 'Widgets', label: `Adicionar ${d.name} em ${ws.name}`, keywords: `add new novo widget ${d.type}`, icon: <d.icon size={15} />, run: () => addWidgetOfType(dispatch, d.type) })),
+    ...installed(state.prefs.removed).map((d) => ({ id: `add-${d.id}`, group: 'Widgets', label: `Adicionar ${d.name} em ${ws.name}`, keywords: `add new novo widget ${d.id}`, icon: <d.icon size={15} />, run: () => addWidgetOfType(dispatch, d.id) })),
     ...state.layouts.map((l) => ({ id: `lay-${l.id}`, group: 'Layouts', label: `Aplicar layout "${l.name}" em ${ws.name}`, keywords: 'apply load carregar usar', icon: <Layers size={15} />, run: () => undoable({ type: 'layout/apply', id: l.id }, `"${l.name}" aplicado em ${ws.name}.`) })),
     { id: 'lay-save', group: 'Layouts', label: `Salvar ${ws.name} como layout…`, keywords: 'save snapshot guardar', icon: <Layers size={15} />, run: () => setSystem('layouts') },
     { id: 'sys', group: 'Sistema', label: 'Preferências', keywords: 'settings preferences config configurações tema theme cor accent escala scale zoom', icon: <Settings size={15} />, hint: 'Ctrl+,', run: () => setSystem('general') },
@@ -114,31 +115,21 @@ export default function App() {
     { id: 'data', group: 'Sistema', label: 'Dados e atalhos de teclado', keywords: 'shortcuts keyboard data storage backup', icon: <Settings size={15} />, run: () => setSystem('data') },
     ...(isDesktop ? [{ id: 'capture', group: 'Captura', label: 'Abrir caixa de captura rápida', keywords: 'capture quick inbox anotar ideia', icon: <Zap size={15} />, run: () => { api.capture.show() } }] : []),
     { id: 'inbox', group: 'Captura', label: 'Ver Caixa de entrada', keywords: 'inbox capturas', icon: <Inbox size={15} />, run: () => show('inbox') },
-  ], [state.workspaces, state.layouts, ws.name, dispatch, undoable, show, routines, toast, ctx])
-
-  // New widgets go to their own workspace for users whose layout predates them.
-  const openNew = (type: 'creativehub' | 'media' | 'routines' | 'review' | 'agenda', wsId: string) => {
-    dispatch({ type: 'news/seen' })
-    const has = state.workspaces.some((x) => x.widgets.some((w) => w.type === type && !w.hidden))
-    const home = state.workspaces.find((x) => x.id === wsId)
-    if (has || !home) return show(type)
-    const w = widget(type, { size: ['routines', 'review', 'agenda'].includes(type) ? 'lg' : 'fill', span: type === 'agenda' ? 1 : 2 })
-    dispatch({ type: 'widget/add', widget: w, workspaceId: home.id })
-    dispatch({ type: 'workspace/activate', id: home.id })
-    revealWidget(w.id)
-  }
+  ], [state.workspaces, state.layouts, ws.name, dispatch, undoable, show, routines, toast, ctx, goTo])
 
   const search = useCallback(async (q: string): Promise<Command[]> => {
     const calc = await calculate(q)
     const hits = await api.db.search(q)
     return [...calc, ...hits.map((h) => {
-      const { group, Icon, widget } = FOUND[h.entity]
+      const def = widgetFor(h.entity)
+      const Icon = def?.icon ?? Puzzle
+      // A Quick Access hit opens the shortcut itself, not the widget.
       const run = h.entity === 'shortcuts'
         ? () => { api.shortcuts.open(h.id).then((r) => { if (!r.ok) toast(`Não abriu: ${r.error}`) }) }
-        : () => { show(widget); requestOpen(h.entity, h.id) }
-      return { id: `found-${h.id}`, group, label: h.title || '(sem texto)', hint: h.snippet.slice(0, 32), icon: <Icon size={15} />, run }
+        : () => openRecord(h.entity, h.id)
+      return { id: `found-${h.id}`, group: def?.name ?? 'Outros', label: h.title || '(sem texto)', hint: h.snippet.slice(0, 32), icon: <Icon size={15} />, run }
     })]
-  }, [show, toast])
+  }, [openRecord, toast])
 
   if (status === 'loading') return <div className="h-full" />
   if (!state.onboarded) return <Shell><Onboarding /></Shell>
@@ -212,27 +203,6 @@ export default function App() {
         </div>
       )}
 
-      {state.newsSeen < NEWS_LEVEL && (
-        <div role="status" className="flex items-center gap-3 border-b border-line bg-s1 px-4 py-2 text-sm">
-          <p className="flex-1 text-muted">
-            <span className="font-medium text-fg">Novidades:</span> Loja de módulos (instale ou remova widgets e funções); modo ajustes para arrastar e redimensionar (Ctrl+Shift+L); temas Escuro, OLED e Claro; Música (Spotify e playlists do YouTube tocando enquanto você trabalha); Ditado com o Handy no computador inteiro
-            {state.newsSeen < 6 && "; WhatsApp e Telegram dentro do app; Ctrl+K cria widgets, workspaces, tarefas e notas direto do que você digita; Revisão do dia; Agenda com o Google Agenda; Clima; Monitor do sistema; tarefas que se repetem; Pomodoro ligado à tarefa (pausa a mídia e soma o tempo); calculadora e conversor no Ctrl+K"}
-            {state.newsSeen < 5 && "; Automações com atalho global e iniciar com o Windows"}
-            {state.newsSeen < 4 && "; Media Center: YouTube, Twitch, podcasts, lives e arquivos locais"}
-            {state.newsSeen < 3 && "; Creative Hub, seu swipe file"}
-            {state.newsSeen < 2 && "; Captura rápida (Ctrl+Shift+Espaço), Caixa de entrada, Tarefas, Projetos, Notas e Acesso rápido"}.
-            {" "}Seu layout foi mantido; adicione o que quiser.
-          </p>
-          <Button variant="primary" className="h-7 shrink-0 px-2 text-xs" onClick={() => openNew('review', 'home')}>Abrir Revisão do dia</Button>
-          <Button variant="ghost" className="h-7 shrink-0 px-2 text-xs" onClick={() => openNew('agenda', 'home')}>Agenda</Button>
-          {state.newsSeen < 5 && <Button variant="ghost" className="h-7 shrink-0 px-2 text-xs" onClick={() => openNew('routines', 'work')}>Automações</Button>}
-          {state.newsSeen < 4 && <Button variant="ghost" className="h-7 shrink-0 px-2 text-xs" onClick={() => openNew('media', 'media')}>Media Center</Button>}
-          {state.newsSeen < 3 && <Button variant="ghost" className="h-7 shrink-0 px-2 text-xs" onClick={() => openNew('creativehub', 'creative')}>Creative Hub</Button>}
-          <Button variant="ghost" className="h-7 shrink-0 px-2 text-xs" onClick={() => { dispatch({ type: "news/seen" }); setAdding(true) }}>Outros widgets</Button>
-          <IconButton size="sm" label="Dispensar aviso" onClick={() => dispatch({ type: "news/seen" })}><X size={14} /></IconButton>
-        </div>
-      )}
-
       <WorkspaceView key={ws.id} ws={ws} onAddWidget={() => setAdding(true)} />
       <MessengerHost />
       <MusicHost />
@@ -258,10 +228,10 @@ function BackgroundTimers() {
   const timers = state.workspaces
     .filter((ws) => ws.id !== state.activeWorkspaceId)
     .flatMap((ws) => ws.widgets.filter((w) => w.type === 'timer' && !w.hidden).map((w) => ({ ws, w, s: w.settings as T.TimerSettings })))
-    .filter(({ s }) => T.running(s) || s.done)
+    .filter(({ s }) => T.running(s) || s._done)
   const now = useNow(timers.some(({ s }) => T.running(s)) ? 1000 : 0)
   return timers.map(({ ws, w, s }) => {
-    const done = s.done || (s.mode !== 'stopwatch' && T.remaining(s, now) === 0)
+    const done = s._done || (s.mode !== 'stopwatch' && T.remaining(s, now) === 0)
     const text = s.mode === 'stopwatch' ? T.format(Math.floor(T.elapsedMs(s, now) / 1000)) : done ? 'Concluído' : T.format(T.remaining(s, now))
     return (
       <button
@@ -325,17 +295,6 @@ function Shell({ children }: { children: React.ReactNode }) {
       </div>
     </div>
   )
-}
-
-const FOUND: Record<Entity, { group: string; Icon: LucideIcon; widget: 'inbox' | 'notes' | 'tasks' | 'projects' | 'quickaccess' | 'creativehub' | 'media' | 'routines' }> = {
-  tasks: { group: 'Tarefas', Icon: CheckSquare, widget: 'tasks' },
-  notes: { group: 'Notas', Icon: FileText, widget: 'notes' },
-  projects: { group: 'Projetos', Icon: FolderKanban, widget: 'projects' },
-  inbox: { group: 'Caixa de entrada', Icon: Inbox, widget: 'inbox' },
-  shortcuts: { group: 'Acesso rápido', Icon: Rocket, widget: 'quickaccess' },
-  swipes: { group: 'Creative Hub', Icon: Lightbulb, widget: 'creativehub' },
-  media: { group: 'Media Center', Icon: Play, widget: 'media' },
-  routines: { group: 'Automações', Icon: Workflow, widget: 'routines' },
 }
 
 /** The palette's calculator: math, units and currency. Enter copies the result. */

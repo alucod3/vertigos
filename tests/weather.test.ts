@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { rainSoon } from '../src/lib/weather.ts'
+import { rainSoon } from '../src/widgets/weather/logic.ts'
 import type { Weather } from '../src/lib/api.ts'
 
 const w = (probs: number[]) => ({ hourly: { time: probs.map((_, i) => `2026-12-18T${String(10 + i).padStart(2, '0')}:00`), temperature_2m: [], weather_code: [], precipitation_probability: probs } }) as unknown as Weather

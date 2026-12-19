@@ -3,7 +3,7 @@ import { useState, useSyncExternalStore } from 'react'
 import { fold } from '../lib/entities.ts'
 import { activeWorkspace } from '../state/model.ts'
 import { useStore } from '../state/store.tsx'
-import { FEATURES, WIDGETS } from '../widgets/registry.ts'
+import { FEATURES, WIDGETS } from '../widgets/index.ts'
 import { addWidgetOfType } from './AddWidgetDialog.tsx'
 import { Button, IconButton, Modal, TextInput } from './ui.tsx'
 
@@ -26,11 +26,11 @@ export function ModuleStore() {
   const count = (type: string) => state.workspaces.reduce((n, w) => n + w.widgets.filter((x) => x.type === type).length, 0)
   const words = fold(q).split(/\s+/).filter(Boolean)
   const all = [...WIDGETS, ...FEATURES.map((f) => ({ ...f, category: 'Funções do sistema', feature: true }))]
-  const list = all.filter((d) => (filter === 'all' || (filter === 'installed') === !removed.includes(d.type)) && words.every((w) => fold(`${d.name} ${d.description} ${d.category}`).includes(w)))
+  const list = all.filter((d) => (filter === 'all' || (filter === 'installed') === !removed.includes(d.id)) && words.every((w) => fold(`${d.name} ${d.description} ${d.category}`).includes(w)))
   const categories = [...new Set(list.map((d) => d.category))]
   const install = (type: string, add: boolean) => {
     dispatch({ type: 'prefs/set', patch: { removed: removed.filter((t) => t !== type) } })
-    if (add) { addWidgetOfType(dispatch, type as never); setStoreOpen(false) }
+    if (add) { addWidgetOfType(dispatch, type); setStoreOpen(false) }
   }
   const uninstall = (type: string, name: string) => {
     const n = count(type)
@@ -55,7 +55,7 @@ export function ModuleStore() {
           <div role="group" aria-label="Mostrar" className="flex rounded-lg border border-line p-0.5 text-sm">
             {([['all', 'Todos'], ['installed', 'Instalados'], ['available', 'Disponíveis']] as const).map(([id, label]) => (
               <button key={id} aria-pressed={filter === id} onClick={() => setFilter(id)} className={`rounded-md px-2.5 py-1 ${filter === id ? 'bg-s3 text-fg' : 'text-muted hover:text-fg'}`}>
-                {label} <span className="text-faint">{all.filter((d) => id === 'all' || (id === 'installed') === !removed.includes(d.type)).length}</span>
+                {label} <span className="text-faint">{all.filter((d) => id === 'all' || (id === 'installed') === !removed.includes(d.id)).length}</span>
               </button>
             ))}
           </div>
@@ -67,11 +67,11 @@ export function ModuleStore() {
               <h3 className="mb-2 text-xs font-medium uppercase tracking-wide text-faint">{c}</h3>
               <ul className="grid grid-cols-[repeat(auto-fill,minmax(19rem,1fr))] gap-2">
                 {list.filter((d) => d.category === c).map((d) => {
-                  const off = removed.includes(d.type)
+                  const off = removed.includes(d.id)
                   const feature = 'feature' in d
-                  const here = feature || ws.widgets.some((w) => w.type === d.type && !w.hidden)
+                  const here = feature || ws.widgets.some((w) => w.type === d.id && !w.hidden)
                   return (
-                    <li key={d.type} className="flex flex-col gap-2 rounded-xl border border-line bg-s2 p-3">
+                    <li key={d.id} className="flex flex-col gap-2 rounded-xl border border-line bg-s2 p-3">
                       <div className="flex items-start gap-3">
                         <div className={`grid size-10 shrink-0 place-items-center rounded-lg ${off ? 'bg-s3 text-muted' : 'bg-accent/15 text-accent'}`}><d.icon size={19} /></div>
                         <div className="min-w-0 flex-1">
@@ -84,16 +84,16 @@ export function ModuleStore() {
                         {off ? (
                           <>
                             {feature
-                              ? <Button variant="primary" onClick={() => install(d.type, false)}><Plus size={14} /> Instalar</Button>
+                              ? <Button variant="primary" onClick={() => install(d.id, false)}><Plus size={14} /> Instalar</Button>
                               : <>
-                                <Button variant="primary" onClick={() => install(d.type, true)}><Plus size={14} /> Instalar e adicionar</Button>
-                                <Button onClick={() => install(d.type, false)}>Só instalar</Button>
+                                <Button variant="primary" onClick={() => install(d.id, true)}><Plus size={14} /> Instalar e adicionar</Button>
+                                <Button onClick={() => install(d.id, false)}>Só instalar</Button>
                               </>}
                           </>
                         ) : (
                           <>
-                            {!here && <Button onClick={() => { addWidgetOfType(dispatch, d.type); setStoreOpen(false) }}><Plus size={14} /> Adicionar em {ws.name}</Button>}
-                            <Button variant="ghost" className="ml-auto" aria-label={`Remover o módulo ${d.name}`} onClick={() => uninstall(d.type, d.name)}>Remover</Button>
+                            {!here && <Button onClick={() => { addWidgetOfType(dispatch, d.id); setStoreOpen(false) }}><Plus size={14} /> Adicionar em {ws.name}</Button>}
+                            <Button variant="ghost" className="ml-auto" aria-label={`Remover o módulo ${d.name}`} onClick={() => uninstall(d.id, d.name)}>Remover</Button>
                           </>
                         )}
                       </div>

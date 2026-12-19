@@ -1,5 +1,5 @@
-// Shared by the main process (validation before writing) and the renderer (types, browser fallback).
-// No Node or DOM imports here.
+// Types and validation used by the screen and the browser preview. The desktop app validates again in Rust
+// (src-tauri/src/entities.rs). No DOM imports here.
 
 type FieldType = 'text' | 'int' | 'bool' | 'json'
 
@@ -27,7 +27,14 @@ export type Entity = keyof typeof ENTITIES
 export const ENTITY_NAMES = Object.keys(ENTITIES) as Entity[]
 export const isEntity = (v: unknown): v is Entity => typeof v === 'string' && v in ENTITIES
 
+/** A widget's private collection, `w.<widget id>` (same rule as the manifest id; checked again in Rust). */
+export type OwnEntity = `w.${string}`
+export type AnyEntity = Entity | OwnEntity
+export const isOwnEntity = (v: unknown): v is OwnEntity => typeof v === 'string' && /^w\.[a-z][a-z0-9]{1,29}$/.test(v)
+
 export type Base = { id: string; createdAt: number; updatedAt: number }
+/** Record of a widget's own collection: an optional title (the only searchable field) and free-form JSON data. */
+export type OwnItem = Base & { title?: string; data: unknown }
 export type InboxItem = Base & { text: string }
 export type Note = Base & { title?: string; body?: string; tags?: string[]; pinned?: boolean; projectId?: string }
 export type ChecklistItem = { id: string; text: string; done: boolean }
@@ -55,6 +62,8 @@ export const SCRIPT_EXT = /\.(bat|cmd)$/i
 export type Media = Base & { title: string; url?: string; path?: string; category?: string; favorite?: boolean; later?: boolean; playedAt?: number
   /** Seconds where a local file was paused, to pick up from there. */
   position?: number }
+/** Local media file, served by id only (never by path). */
+export const mediaSrc = (id: string) => `http://vmedia.localhost/${encodeURIComponent(id)}`
 export const MEDIA_EXT = /\.(mp4|webm|mkv|mov|m4v|ogv|mp3|m4a|aac|wav|ogg|opus|flac)$/i
 /**
  * Link → URL of the service's own player, so it plays inside the app with the service's real controls.
@@ -99,11 +108,11 @@ export const SWIPE_CATEGORIES: { id: SwipeCategory; label: string }[] = [
   { id: 'ideas', label: 'Ideias' },
 ]
 
-export type RecordOf<E extends Entity> = {
+export type RecordOf<E extends AnyEntity> = E extends Entity ? {
   inbox: InboxItem; notes: Note; tasks: Task; projects: Project; shortcuts: Shortcut; swipes: Swipe; media: Media; routines: Routine
-}[E]
+}[E] : OwnItem
 
-export type SearchHit = { entity: Entity; id: string; title: string; snippet: string }
+export type SearchHit = { entity: AnyEntity; id: string; title: string; snippet: string }
 export type NoteVersion = { id: number; title: string; body: string; savedAt: number }
 
 export const SHORTCUT_KINDS: ShortcutKind[] = ['url', 'folder', 'file', 'app']
@@ -115,8 +124,9 @@ const MAX_JSON = 256_000
 export const fold = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 
 /** Trust boundary: keeps only declared fields with the right types; throws on anything required that is missing or bad. */
-export function sanitize(entity: Entity, raw: unknown): Record<string, unknown> {
+export function sanitize(entity: AnyEntity, raw: unknown): Record<string, unknown> {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('Registro inválido.')
+  if (!isEntity(entity)) return sanitizeOwn(entity, raw as Record<string, unknown>)
   const spec = ENTITIES[entity]
   const src = raw as Record<string, unknown>
   const out: Record<string, unknown> = {}
@@ -160,7 +170,24 @@ export function sanitize(entity: Entity, raw: unknown): Record<string, unknown> 
   return out
 }
 
-export function searchText(entity: Entity, data: Record<string, unknown>) {
+/** Own collections keep `title` (text) and `data` (any JSON, required); every other field is dropped. */
+function sanitizeOwn(entity: string, src: Record<string, unknown>): Record<string, unknown> {
+  if (!isOwnEntity(entity)) throw new Error(`Coleção inválida: "${entity}".`)
+  const out: Record<string, unknown> = {}
+  if (src.title !== undefined && src.title !== null) {
+    if (typeof src.title !== 'string') throw new Error('Campo "title" deve ser texto.')
+    if (src.title.length > MAX_TEXT) throw new Error('Campo "title" grande demais.')
+    out.title = src.title
+  }
+  const json = src.data === undefined ? undefined : JSON.stringify(src.data)
+  if (json === undefined) throw new Error('Campo obrigatório: "data".')
+  if (json.length > MAX_JSON) throw new Error('Campo "data" grande demais.')
+  out.data = JSON.parse(json)
+  return out
+}
+
+export function searchText(entity: AnyEntity, data: Record<string, unknown>) {
+  if (!isEntity(entity)) return fold(typeof data.title === 'string' ? data.title : '')
   return fold(ENTITIES[entity].search.map((k) => {
     const v = data[k]
     return Array.isArray(v) ? v.join(' ') : typeof v === 'string' ? v : ''
@@ -168,8 +195,9 @@ export function searchText(entity: Entity, data: Record<string, unknown>) {
 }
 
 /** Title and snippet shown in search results. */
-export function describe(entity: Entity, d: Record<string, unknown>): { title: string; snippet: string } {
+export function describe(entity: AnyEntity, d: Record<string, unknown>): { title: string; snippet: string } {
   const s = (v: unknown) => (typeof v === 'string' ? v : '')
+  if (!isEntity(entity)) return { title: s(d.title) || 'Sem título', snippet: '' }
   const firstLine = (t: string) => t.split('\n').find((l) => l.trim())?.trim() ?? ''
   switch (entity) {
     case 'inbox': return { title: firstLine(s(d.text)), snippet: '' }

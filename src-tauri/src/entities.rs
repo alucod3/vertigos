@@ -85,15 +85,31 @@ pub static SCRIPT_EXT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\.(ba
 pub static HTTP: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^https?://").unwrap());
 static HOTKEY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[\w+]{1,60}$").unwrap());
 
-/// Ordem das entidades (também a ordem dos resultados da busca).
+/// Coleção própria de um widget: "w.<id do manifesto>", só título + JSON livre (contrato em docs/WIDGETS.md).
+static OWN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^w\.[a-z][a-z0-9]{1,29}$").unwrap());
+static OWN_SPEC: Spec = Spec { name: "w.*", fields: &[("title", Text), ("data", Json)], required: &[], search: &["title"] };
+
+/// Ordem das entidades da lista branca (também a ordem dos resultados da busca; coleções de widget vêm depois).
 pub fn names() -> Vec<&'static str> {
     ENTITIES.iter().map(|s| s.name).collect()
 }
+pub fn is_own(entity: &str) -> bool {
+    OWN.is_match(entity)
+}
 fn spec(entity: &str) -> Option<&'static Spec> {
-    ENTITIES.iter().find(|s| s.name == entity)
+    ENTITIES.iter().find(|s| s.name == entity).or_else(|| is_own(entity).then_some(&OWN_SPEC))
 }
 pub fn is_entity(entity: &str) -> bool {
     spec(entity).is_some()
+}
+/// Erro legível para um nome de coleção recusado.
+pub fn unknown(entity: &str) -> String {
+    if entity.starts_with("w.") {
+        let name: String = entity.chars().take(40).collect();
+        format!("Coleção de widget inválida: \"{name}\". Use w.<id>, com letras minúsculas e dígitos (2 a 30, começando por letra).")
+    } else {
+        "Tipo de registro desconhecido.".into()
+    }
 }
 
 /// Minúsculas e sem acentos: "Ação" e "acao" se encontram na busca.
@@ -107,7 +123,7 @@ fn err(msg: impl Into<String>) -> String {
 
 /// Guarda só os campos declarados, com o tipo certo; recusa obrigatórios ausentes ou inválidos.
 pub fn sanitize(entity: &str, raw: &Value) -> Result<Map<String, Value>, String> {
-    let spec = spec(entity).ok_or_else(|| err("Tipo de registro desconhecido."))?;
+    let spec = spec(entity).ok_or_else(|| unknown(entity))?;
     let src = raw.as_object().ok_or_else(|| err("Registro inválido."))?;
     let mut out = Map::new();
     for (key, ty) in spec.fields {
@@ -142,6 +158,9 @@ pub fn sanitize(entity: &str, raw: &Value) -> Result<Map<String, Value>, String>
         if s(key).map_or(true, |v| v.trim().is_empty()) {
             return Err(format!("Campo obrigatório: \"{key}\"."));
         }
+    }
+    if is_own(entity) && !out.contains_key("data") {
+        return Err(err("Campo obrigatório: \"data\"."));
     }
     let one_of = |k: &str, list: &[&str]| s(k).is_some_and(|v| list.contains(&v.as_str()));
     if entity == "shortcuts" && !one_of("kind", SHORTCUT_KINDS) {
@@ -243,6 +262,7 @@ pub fn describe(entity: &str, d: &Map<String, Value>) -> (String, String) {
             let body = s("content").split_whitespace().collect::<Vec<_>>().join(" ");
             (or(or(s("title"), first(&s("content"))), "Sem título".into()), format!("{label} · {}", cut(&body, 120)))
         }
+        _ if is_own(entity) => (s("title"), String::new()),
         _ => (String::new(), String::new()),
     }
 }
@@ -300,6 +320,26 @@ mod tests {
         let d = sanitize("swipes", &json!({"category": "angles", "content": "Olá"})).unwrap();
         assert!(search_text("swipes", &d).contains("angulos"));
         assert_eq!(describe("notes", &sanitize("notes", &json!({"body": "\n linha um\nb"})).unwrap()).0, "linha um");
+    }
+
+    #[test]
+    fn own_collections() {
+        assert!(is_entity("w.habits") && is_entity("w.a2"));
+        for bad in ["w.Habits", "w.", "w.a", "x.habits", "w.habits/../x", "w.2abc", "w.habits\n", &format!("w.{}", "a".repeat(31))] {
+            assert!(!is_entity(bad), "{bad:?}");
+            assert!(sanitize(bad, &json!({"data": 1})).is_err(), "{bad:?}");
+        }
+        assert!(unknown("w.Habits").contains("w.<id>"));
+        let d = sanitize("w.habits", &json!({"title": "Beber água", "data": {"n": [1, 2]}, "evil": 1})).unwrap();
+        assert!(!d.contains_key("evil"));
+        assert_eq!(d.get("data"), Some(&json!({"n": [1, 2]})));
+        assert!(sanitize("w.habits", &json!({"data": "só dado"})).is_ok(), "título é opcional");
+        assert!(sanitize("w.habits", &json!({"title": "x"})).is_err(), "data ausente");
+        assert!(sanitize("w.habits", &json!({"title": "x", "data": null})).is_err(), "data nulo");
+        assert!(sanitize("w.habits", &json!({"data": "x".repeat(MAX_JSON)})).is_err(), "data > 256 KB");
+        assert!(sanitize("w.habits", &json!({"title": 5, "data": 1})).is_err());
+        assert_eq!(search_text("w.habits", &d), "beber agua");
+        assert_eq!(describe("w.habits", &d), ("Beber água".to_string(), String::new()));
     }
 
     #[test]

@@ -1,22 +1,22 @@
 import { useEffect, useSyncExternalStore } from 'react'
-import type { Entity, RecordOf } from './entities.ts'
+import type { AnyEntity, RecordOf } from './entities.ts'
 import { api } from './api.ts'
 
 // One cache per collection, shared by every widget showing it. Writes update the cache only
 // after the database confirms them, so what is on screen is what is on disk.
 
 type State = { items?: unknown[]; error?: string; loading?: Promise<void> }
-const store = new Map<Entity, State>()
-const listeners = new Map<Entity, Set<() => void>>()
+const store = new Map<AnyEntity, State>()
+const listeners = new Map<AnyEntity, Set<() => void>>()
 
 const NONE: State = {}
-const get = (e: Entity) => store.get(e) ?? NONE // stable reference for useSyncExternalStore
-function set(e: Entity, s: State) {
+const get = (e: AnyEntity) => store.get(e) ?? NONE // stable reference for useSyncExternalStore
+function set(e: AnyEntity, s: State) {
   store.set(e, s)
   listeners.get(e)?.forEach((l) => l())
 }
 
-export function reload(entity: Entity) {
+export function reload(entity: AnyEntity) {
   const loading = api.db.list(entity)
     .then((items) => set(entity, { items }))
     .catch((err) => set(entity, { ...get(entity), loading: undefined, error: String(err?.message ?? err) }))
@@ -30,7 +30,7 @@ api.db.onChanged((entity) => { if (store.has(entity)) reload(entity) })
 const EMPTY: never[] = []
 
 /** Live list of a collection. `items` is undefined while the first load is in flight. */
-export function useRecords<E extends Entity>(entity: E) {
+export function useRecords<E extends AnyEntity>(entity: E) {
   const s = useSyncExternalStore(
     (cb) => {
       if (!listeners.has(entity)) listeners.set(entity, new Set())
@@ -45,10 +45,10 @@ export function useRecords<E extends Entity>(entity: E) {
   return { items: (s.items ?? (s.error ? EMPTY : undefined)) as RecordOf<E>[] | undefined, error: s.error, retry: () => reload(entity) }
 }
 
-type Draft<E extends Entity> = Omit<RecordOf<E>, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }
+type Draft<E extends AnyEntity> = Omit<RecordOf<E>, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }
 
 /** Saves and resolves with the stored record. Throws (with a readable message) if it was not saved. */
-export async function save<E extends Entity>(entity: E, rec: Draft<E> | RecordOf<E>): Promise<RecordOf<E>> {
+export async function save<E extends AnyEntity>(entity: E, rec: Draft<E> | RecordOf<E>): Promise<RecordOf<E>> {
   const { createdAt: _c, updatedAt: _u, ...data } = rec as RecordOf<E>
   const saved = (await api.db.upsert(entity, data)) as RecordOf<E>
   const items = (get(entity).items ?? []) as RecordOf<E>[]
@@ -57,12 +57,12 @@ export async function save<E extends Entity>(entity: E, rec: Draft<E> | RecordOf
   return saved
 }
 
-export async function remove(entity: Entity, id: string) {
+export async function remove(entity: AnyEntity, id: string) {
   await api.db.remove(entity, id)
   set(entity, { items: (get(entity).items ?? []).filter((r) => (r as { id: string }).id !== id) })
 }
 
-export async function restore(entity: Entity, id: string) {
+export async function restore(entity: AnyEntity, id: string) {
   await api.db.restore(entity, id)
   await reload(entity)
 }
@@ -78,7 +78,7 @@ export const uid = () => Date.now().toString(36) + Math.random().toString(36).sl
 // so a quick sequence of changes (notes, then priority) never overwrites one with stale data.
 const pending = new Map<string, Record<string, unknown>>()
 
-export async function patch<E extends Entity>(entity: E, current: RecordOf<E>, changes: Partial<RecordOf<E>>): Promise<RecordOf<E>> {
+export async function patch<E extends AnyEntity>(entity: E, current: RecordOf<E>, changes: Partial<RecordOf<E>>): Promise<RecordOf<E>> {
   const rec = { ...(pending.get(current.id) ?? current), ...changes } as RecordOf<E>
   pending.set(current.id, rec)
   try {

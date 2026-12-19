@@ -1,6 +1,5 @@
 // SQLite: um registro por linha (JSON validado), lixeira de 30 dias, histórico de notas, backups diários.
-// O mesmo arquivo e o mesmo esquema da versão Electron: os dados de quem atualiza continuam onde estavam.
-use crate::entities::{describe, fold, is_entity, names, sanitize, search_text};
+use crate::entities::{describe, fold, is_entity, is_own, names, sanitize, search_text, unknown};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Map, Value};
 use std::fs;
@@ -62,18 +61,28 @@ fn quick_check(c: &Connection) -> R<String> {
     c.query_row("PRAGMA quick_check", [], |r| r.get(0)).map_err(e)
 }
 
+/// Mais novo primeiro, pela data de modificação: por nome, o diário "AAAA-MM-DD.db" passaria à frente do manual
+/// "AAAA-MM-DD-manual-HHMMSS.db" do mesmo dia. Desempate pelo nome sem ".db" (o manual, mais longo, vem antes).
+/// A mesma ordem serve à recuperação, à limpeza dos antigos e à lista da tela.
 pub fn list_backups(dir: &Path) -> Vec<String> {
-    let mut v: Vec<String> = fs::read_dir(dir)
-        .map(|it| it.filter_map(|f| f.ok()?.file_name().into_string().ok()).filter(|n| n.starts_with("vertigos-") && n.ends_with(".db")).collect())
+    let mut v: Vec<(std::time::SystemTime, String)> = fs::read_dir(dir)
+        .map(|it| {
+            it.filter_map(|f| {
+                let f = f.ok()?;
+                let name = f.file_name().into_string().ok().filter(|n| n.starts_with("vertigos-") && n.ends_with(".db"))?;
+                Some((f.metadata().ok()?.modified().ok()?, name))
+            })
+            .collect()
+        })
         .unwrap_or_default();
-    v.sort();
-    v.reverse();
-    v
+    v.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.trim_end_matches(".db").cmp(a.1.trim_end_matches(".db"))));
+    v.into_iter().map(|(_, n)| n).collect()
 }
 
 fn new_id(entity: &str) -> String {
     let r = radix36(rand::random::<u32>() as u64);
-    format!("{}_{}{}", &entity[..2], radix36(now() as u64), &r[..r.len().min(6)])
+    let prefix = if is_own(entity) { "wd" } else { &entity[..2] };
+    format!("{prefix}_{}{}", radix36(now() as u64), &r[..r.len().min(6)])
 }
 fn radix36(mut n: u64) -> String {
     const D: &[u8] = b"0123456789abcdefghijklmnopqrstuvwxyz";
@@ -166,7 +175,7 @@ impl Db {
     }
 
     fn check(entity: &str) -> R<()> {
-        if is_entity(entity) { Ok(()) } else { Err("Tipo de registro desconhecido.".into()) }
+        if is_entity(entity) { Ok(()) } else { Err(unknown(entity)) }
     }
 
     fn row(&self, id: &str) -> Option<(String, String, String, i64, i64)> {
@@ -252,7 +261,7 @@ impl Db {
         let mut hits: Vec<(usize, Value)> = vec![];
         for (id, ent, data) in rows {
             let n = per.entry(ent.clone()).or_default();
-            let Some(pos) = order.iter().position(|x| *x == ent) else { continue };
+            let Some(pos) = order.iter().position(|x| *x == ent).or_else(|| is_own(&ent).then_some(order.len())) else { continue };
             if *n >= 6 {
                 continue;
             }
@@ -355,6 +364,89 @@ mod tests {
         db.kv_set("k", &json!({"a": 1})).unwrap();
         assert_eq!(db.kv_get("k")["a"], json!(1));
         assert!(db.search("%").unwrap().is_empty());
+    }
+
+    #[test]
+    fn own_collection_crud_search_and_counts() {
+        let mut db = Db::open(temp()).unwrap();
+        let r = db.upsert("w.habits", &json!({"title": "Beber Água", "data": {"meta": 8}, "extra": true})).unwrap();
+        let id = r["id"].as_str().unwrap().to_string();
+        assert!(id.starts_with("wd_"));
+        assert_eq!(r["data"], json!({"meta": 8}));
+        assert!(r.get("extra").is_none());
+        db.upsert("tasks", &json!({"title": "agua da tarefa"})).unwrap();
+        let hits = db.search("agua").unwrap();
+        assert_eq!(hits.len(), 2);
+        assert_eq!(hits[1], json!({"entity": "w.habits", "id": id, "title": "Beber Água", "snippet": ""}), "coleções de widget depois das da lista branca");
+        assert!(db.upsert("w.Habits", &json!({"data": 1})).unwrap_err().contains("w.<id>"));
+        assert!(db.list("w.habits/../x").is_err());
+        assert!(db.upsert("w.other", &json!({"id": id, "data": 1})).is_err(), "id de outra coleção");
+        assert_eq!(db.list("w.habits").unwrap().len(), 1);
+        assert_eq!(db.stats().unwrap()["counts"]["w.habits"], json!(1));
+        db.remove("w.habits", &id).unwrap();
+        assert!(db.list("w.habits").unwrap().is_empty());
+        assert!(db.restore("w.habits", &id).unwrap().is_some());
+        assert_eq!(db.list("w.habits").unwrap().len(), 1);
+    }
+
+    fn fake_backup(dir: &Path, name: &str, age_s: u64) {
+        let p = dir.join(name);
+        fs::write(&p, b"x").unwrap();
+        let t = std::time::SystemTime::now() - std::time::Duration::from_secs(age_s);
+        fs::File::options().write(true).open(&p).unwrap().set_modified(t).unwrap();
+    }
+
+    #[test]
+    fn backups_newest_by_mtime_and_pruning_keeps_newest() {
+        let dir = temp().parent().unwrap().join("backups");
+        fs::create_dir_all(&dir).unwrap();
+        // Diário tirado na abertura, manual do mesmo dia feito depois: o manual é o mais novo.
+        fake_backup(&dir, "vertigos-2026-12-18.db", 600);
+        fake_backup(&dir, "vertigos-2026-12-18-manual-101500.db", 60);
+        assert_eq!(list_backups(&dir)[0], "vertigos-2026-12-18-manual-101500.db");
+        // Mesma data de modificação: o manual continua na frente.
+        let t = fs::metadata(dir.join("vertigos-2026-12-18-manual-101500.db")).unwrap().modified().unwrap();
+        fs::File::options().write(true).open(dir.join("vertigos-2026-12-18.db")).unwrap().set_modified(t).unwrap();
+        assert_eq!(list_backups(&dir)[0], "vertigos-2026-12-18-manual-101500.db");
+        fs::write(dir.join("outro.db"), b"x").unwrap();
+        assert_eq!(list_backups(&dir).len(), 2, "só arquivos vertigos-*.db");
+
+        // Limpeza: guarda os 7 mais novos e apaga só os mais antigos.
+        for f in list_backups(&dir) {
+            fs::remove_file(dir.join(f)).unwrap();
+        }
+        for i in 0..8u64 {
+            fake_backup(&dir, &format!("vertigos-2026-01-0{}.db", i + 1), 10_000 - i * 100); // 01 é o mais antigo
+        }
+        let db = Db::open(dir.parent().unwrap().join("vertigos.db")).unwrap();
+        db.backup("2026-12-18").unwrap();
+        let left = list_backups(&dir);
+        assert_eq!(left.len(), BACKUPS_KEEP);
+        assert_eq!(left[0], "vertigos-2026-12-18.db");
+        assert!(!left.contains(&"vertigos-2026-01-01.db".to_string()) && !left.contains(&"vertigos-2026-01-02.db".to_string()));
+        assert!(left.contains(&"vertigos-2026-01-03.db".to_string()));
+    }
+
+    #[test]
+    fn damaged_file_restores_newest_backup() {
+        let file = temp();
+        {
+            let mut db = Db::open(file.clone()).unwrap();
+            db.upsert("inbox", &json!({"text": "diário"})).unwrap();
+            db.backup("2026-12-18").unwrap();
+            db.upsert("inbox", &json!({"text": "depois"})).unwrap();
+            db.backup("2026-12-18-manual-101500").unwrap();
+            let daily = db.backups_dir.join("vertigos-2026-12-18.db");
+            let old = std::time::SystemTime::now() - std::time::Duration::from_secs(600);
+            fs::File::options().write(true).open(daily).unwrap().set_modified(old).unwrap();
+        }
+        for ext in ["-wal", "-shm"] {
+            let _ = fs::remove_file(format!("{}{ext}", file.display()));
+        }
+        fs::write(&file, b"isto nao e um banco sqlite, e lixo suficiente para falhar").unwrap();
+        let db = Db::open(file).unwrap();
+        assert_eq!(db.recovered.as_deref(), Some("backup"));
+        assert_eq!(db.list("inbox").unwrap().len(), 2, "restaurou o manual, mais novo");
     }
 
     #[test]

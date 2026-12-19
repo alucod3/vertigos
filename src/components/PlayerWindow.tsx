@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import { api, mediaSrc } from '../lib/api.ts'
-import { playerUrl, type Media } from '../lib/entities.ts'
-import { WebPlayer } from '../widgets/MediaWidget.tsx'
+import { api } from '../lib/api.ts'
+import { mediaSrc, playerUrl, type Media } from '../lib/entities.ts'
+import { WebPlayer } from './WebPlayer.tsx'
 
 const AUDIO = /\.(mp3|m4a|aac|wav|ogg|opus|flac)$/i
 

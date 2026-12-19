@@ -1,18 +1,18 @@
 import { useEffect } from 'react'
-import type { Entity } from './entities.ts'
+import type { AnyEntity } from './entities.ts'
 
 // "Open this item" requests (from search or the inbox) handed to whichever widget shows that kind of item.
-type Req = { entity: Entity; id: string }
+type Req = { entity: AnyEntity; id: string }
 let pending: Req | null = null
 const listeners = new Set<() => void>()
 
-export function requestOpen(entity: Entity, id: string) {
+export function requestOpen(entity: AnyEntity, id: string) {
   pending = { entity, id }
   listeners.forEach((l) => l())
 }
 
 /** Calls `handler` once for each open request of this entity; the first widget to take it consumes it. */
-export function useOpenRequest(entity: Entity, handler: (id: string) => void) {
+export function useOpenRequest(entity: AnyEntity, handler: (id: string) => void) {
   useEffect(() => {
     const check = () => {
       if (pending?.entity !== entity) return

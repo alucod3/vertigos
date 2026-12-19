@@ -1,8 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { copyText, filterSwipes, parseTags, topTags } from '../src/widgets/swipe-logic.ts'
+import { copyText, filterSwipes, parseTags, topTags } from '../src/widgets/creativehub/logic.ts'
 import type { Swipe } from '../src/lib/entities.ts'
-import { defaultState, normalizeState, NEWS_LEVEL, reduce } from '../src/state/model.ts'
+import { defaultState, reduce } from '../src/state/model.ts'
 
 let n = 0
 const S = (p: Partial<Swipe>): Swipe => ({ id: `s${n++}`, createdAt: n, updatedAt: n, category: 'hooks', ...p })
@@ -31,10 +31,3 @@ test('copy uses the content, or the title when there is no content', () => {
   assert.equal(copyText({ title: 'T', content: '  ' }), 'T')
 })
 
-test('news notice: shown to existing users, not to new ones, gone once seen', () => {
-  assert.equal(defaultState().newsSeen, NEWS_LEVEL)
-  const old = normalizeState({ ...defaultState(), newsSeen: undefined, onboarded: true })
-  assert.equal(old.newsSeen, 0)
-  assert.equal(reduce(old, { type: 'news/seen' }).newsSeen, NEWS_LEVEL)
-  assert.equal(reduce({ ...old, onboarded: false }, { type: 'onboarding/done' }).newsSeen, NEWS_LEVEL)
-})

@@ -3,11 +3,12 @@
 export const STATE_VERSION = 1
 
 export type WidgetSize = 'sm' | 'md' | 'lg' | 'xl' | 'fill'
-export type WidgetType = 'clock' | 'scratchpad' | 'timer' | 'capture' | 'inbox' | 'tasks' | 'projects' | 'notes' | 'quickaccess' | 'creativehub' | 'media' | 'routines' | 'review' | 'agenda' | 'weather' | 'system' | 'whatsapp' | 'telegram' | 'music'
+/** A widget manifest id (src/widgets/<id>/manifest.ts). Unknown types are kept, never silently deleted. */
+export type WidgetType = string
 
 export type WidgetInstance = {
   id: string
-  type: WidgetType | string // unknown types are kept, never silently deleted
+  type: WidgetType
   title?: string
   size: WidgetSize
   span: 1 | 2
@@ -51,16 +52,11 @@ export type Prefs = {
 export type AppState = {
   version: number
   onboarded: boolean
-  /** Highest feature release the user was told about (see NEWS_LEVEL). */
-  newsSeen: number
   activeWorkspaceId: string
   workspaces: Workspace[]
   layouts: Layout[]
   prefs: Prefs
 }
-
-/** Bump when a release adds widgets that existing layouts would not show. */
-export const NEWS_LEVEL = 7
 
 export const ACCENTS = ['#7c8cff', '#4fb4ff', '#3ecf8e', '#f5a524', '#f2545b', '#c084fc']
 
@@ -78,7 +74,6 @@ export function defaultState(): AppState {
   return {
     version: STATE_VERSION,
     onboarded: false,
-    newsSeen: NEWS_LEVEL,
     activeWorkspaceId: 'home',
     workspaces: [
       builtin('home', 'Início', 'home', [
@@ -102,11 +97,19 @@ export function defaultState(): AppState {
 }
 
 const SIZES: WidgetSize[] = ['sm', 'md', 'lg', 'xl', 'fill']
+/** Same rule as a widget manifest id. */
+export const WIDGET_ID = /^[a-z][a-z0-9]{1,29}$/
+// Run state from before 0.5, renamed once to the "_" convention (runtime keys never travel with copies).
+const OLD_RUN_KEYS: Record<string, string[]> = { timer: ['endAt', 'left', 'swStart', 'swAcc', 'done'], music: ['yt'] }
 const obj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 const str = (v: unknown, d: string) => (typeof v === 'string' && v ? v : d)
 
 function normalizeWidget(raw: unknown): WidgetInstance | null {
   if (!obj(raw) || typeof raw.type !== 'string') return null
+  const settings = obj(raw.settings) ? { ...raw.settings } : {}
+  for (const k of OLD_RUN_KEYS[raw.type] ?? []) {
+    if (k in settings) { if (!(`_${k}` in settings)) settings[`_${k}`] = settings[k]; delete settings[k] }
+  }
   return {
     id: str(raw.id, uid()),
     type: raw.type,
@@ -115,7 +118,7 @@ function normalizeWidget(raw: unknown): WidgetInstance | null {
     span: raw.span === 2 ? 2 : 1,
     collapsed: raw.collapsed === true,
     hidden: raw.hidden === true,
-    settings: obj(raw.settings) ? raw.settings : {},
+    settings,
   }
 }
 
@@ -141,8 +144,6 @@ export function normalizeState(raw: unknown): AppState {
   return {
     version: STATE_VERSION,
     onboarded: raw.onboarded === true,
-    // Missing in data from before the notice existed: those users have news to see.
-    newsSeen: typeof raw.newsSeen === 'number' ? raw.newsSeen : 0,
     activeWorkspaceId: workspaces.some((w) => w.id === raw.activeWorkspaceId) ? (raw.activeWorkspaceId as string) : workspaces[0].id,
     workspaces,
     layouts: Array.isArray(raw.layouts)
@@ -161,18 +162,18 @@ export function normalizeState(raw: unknown): AppState {
       fit: p.fit !== false,
       theme: p.theme === 'oled' || p.theme === 'light' ? p.theme : 'dark',
       // Older saves have no list: keep everything they had installed.
-      removed: Array.isArray(p.removed) ? [...new Set(p.removed.filter((t): t is string => typeof t === 'string' && /^[a-z]{2,20}$/.test(t)))] : [],
+      removed: Array.isArray(p.removed) ? [...new Set(p.removed.filter((t): t is string => typeof t === 'string' && WIDGET_ID.test(t)))] : [],
     },
   }
 }
 
-// Live state (a running timer) belongs to one widget instance; copies get the setup, not the run.
-const RUNTIME_KEYS = ['endAt', 'left', 'swStart', 'swAcc', 'done']
-
-/** Deep copy with a fresh id and no runtime state, so copies never share widgets or keep counting twice. */
-function cloneWidget(w: WidgetInstance): WidgetInstance {
+/**
+ * Deep copy with a fresh id and no runtime state (settings keys starting with "_", like a running timer),
+ * so copies never share widgets or keep counting twice.
+ */
+export function cloneWidget(w: WidgetInstance): WidgetInstance {
   const copy = { ...structuredClone(w), id: uid() }
-  for (const k of RUNTIME_KEYS) delete copy.settings[k]
+  for (const k of Object.keys(copy.settings)) if (k.startsWith('_')) delete copy.settings[k]
   return copy
 }
 const cloneWidgets = (list: WidgetInstance[]) => list.map(cloneWidget)
@@ -196,8 +197,9 @@ export type Action =
   | { type: 'layout/apply'; id: string }
   | { type: 'prefs/set'; patch: Partial<Prefs> }
   | { type: 'onboarding/done' }
-  | { type: 'news/seen' }
   | { type: 'state/replace'; state: AppState }
+  /** Takes back what one action changed (`before` → `after`), keeping every change made since. */
+  | { type: 'undo'; before: AppState; after: AppState }
 
 export const activeWorkspace = (s: AppState) => s.workspaces.find((w) => w.id === s.activeWorkspaceId) ?? s.workspaces[0]
 
@@ -208,6 +210,57 @@ function mapActive(s: AppState, fn: (ws: Workspace) => Workspace, id = s.activeW
 /** Finds the workspace holding a widget, wherever it is. */
 function mapWidgetOwner(s: AppState, widgetId: string, fn: (list: WidgetInstance[]) => WidgetInstance[]): AppState {
   return { ...s, workspaces: s.workspaces.map((w) => (w.widgets.some((x) => x.id === widgetId) ? { ...w, widgets: fn(w.widgets) } : w)) }
+}
+
+/** Undo for one workspace: whatever still is exactly what the action left goes back; anything touched since stays. */
+function undoWorkspace(cur: Workspace, before: Workspace, after: Workspace): Workspace {
+  if (cur === after) return before
+  const aw = new Map(after.widgets.map((w) => [w.id, w]))
+  const bw = new Map(before.widgets.map((w) => [w.id, w]))
+  const widgets = cur.widgets.flatMap((w) => (aw.get(w.id) !== w ? [w] : bw.has(w.id) ? [bw.get(w.id)!] : []))
+  // Widgets the action removed come back where they were.
+  before.widgets.forEach((w, i) => { if (!aw.has(w.id) && !widgets.some((x) => x.id === w.id)) widgets.splice(Math.min(i, widgets.length), 0, w) })
+  const field = <K extends 'name' | 'icon' | 'layoutId'>(k: K) => (cur[k] === after[k] ? before[k] : cur[k])
+  return { ...cur, name: field('name'), icon: field('icon'), layoutId: field('layoutId'), widgets }
+}
+
+function undo(s: AppState, before: AppState, after: AppState): AppState {
+  const aws = new Map(after.workspaces.map((w) => [w.id, w]))
+  const bws = new Map(before.workspaces.map((w) => [w.id, w]))
+  const workspaces = s.workspaces.flatMap((w) => {
+    const a = aws.get(w.id)
+    const b = bws.get(w.id)
+    if (!a) return [w] // created after the action
+    if (!b) return w === a ? [] : [w] // created by the action: gone unless used since
+    return [undoWorkspace(w, b, a)]
+  })
+  // Workspaces the action deleted come back in their old position.
+  before.workspaces.forEach((w, i) => { if (!aws.has(w.id) && !workspaces.some((x) => x.id === w.id)) workspaces.splice(Math.min(i, workspaces.length), 0, w) })
+  const prefs = { ...s.prefs }
+  for (const k of Object.keys(prefs) as (keyof Prefs)[]) if (s.prefs[k] === after.prefs[k]) (prefs as Record<string, unknown>)[k] = before.prefs[k]
+  const active = s.activeWorkspaceId === after.activeWorkspaceId ? before.activeWorkspaceId : s.activeWorkspaceId
+  return {
+    ...s,
+    workspaces,
+    layouts: s.layouts === after.layouts ? before.layouts : s.layouts,
+    prefs,
+    activeWorkspaceId: workspaces.some((w) => w.id === active) ? active : workspaces[0].id,
+  }
+}
+
+/** Text of every "Bloco temporário" (removed in 0.5), in workspaces and saved layouts, to turn into notes before the widget goes. */
+export function takeScratchpads(s: AppState): { texts: { widgetId: string; title?: string; text: string }[] } {
+  const all = [...s.workspaces.flatMap((w) => w.widgets), ...s.layouts.flatMap((l) => l.widgets)].filter((w) => w.type === 'scratchpad')
+  const seen = new Set<string>()
+  return {
+    texts: all.map((w) => {
+      const text = typeof w.settings.text === 'string' ? w.settings.text : ''
+      // A layout keeps a copy of the text: the same text twice becomes one note.
+      const dup = !!text.trim() && seen.has(text)
+      seen.add(text)
+      return { widgetId: w.id, title: w.title, text: dup ? '' : text }
+    }),
+  }
 }
 
 export function reduce(s: AppState, a: Action): AppState {
@@ -235,8 +288,11 @@ export function reduce(s: AppState, a: Action): AppState {
       return mapWidgetOwner(s, a.id, (list) => list.map((w) => (w.id === a.id ? { ...w, ...a.patch } : w)))
     case 'widget/settings':
       return mapWidgetOwner(s, a.id, (list) => list.map((w) => (w.id === a.id ? { ...w, settings: { ...w.settings, ...a.patch } } : w)))
-    case 'widget/remove':
-      return mapWidgetOwner(s, a.id, (list) => list.filter((w) => w.id !== a.id))
+    case 'widget/remove': {
+      // Ids are unique: the widget is in one workspace or one saved layout.
+      const layouts = s.layouts.some((l) => l.widgets.some((w) => w.id === a.id)) ? s.layouts.map((l) => (l.widgets.some((w) => w.id === a.id) ? { ...l, widgets: l.widgets.filter((w) => w.id !== a.id) } : l)) : s.layouts
+      return { ...mapWidgetOwner(s, a.id, (list) => list.filter((w) => w.id !== a.id)), layouts }
+    }
     case 'widget/duplicate':
       return mapWidgetOwner(s, a.id, (list) => {
         const i = list.findIndex((w) => w.id === a.id)
@@ -275,10 +331,10 @@ export function reduce(s: AppState, a: Action): AppState {
     case 'prefs/set':
       return { ...s, prefs: { ...s.prefs, ...a.patch } }
     case 'onboarding/done':
-      return { ...s, onboarded: true, newsSeen: NEWS_LEVEL }
-    case 'news/seen':
-      return { ...s, newsSeen: NEWS_LEVEL }
+      return { ...s, onboarded: true }
     case 'state/replace':
       return a.state
+    case 'undo':
+      return undo(s, a.before, a.after)
   }
 }

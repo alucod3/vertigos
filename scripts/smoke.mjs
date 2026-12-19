@@ -1,6 +1,8 @@
 // End-to-end check of the built desktop app (Rust/Tauri): launches it against a temp data folder, drives the
-// WebView2 page over the DevTools protocol, and checks isolation, migration, persistence, capture and recovery.
+// WebView2 page over the DevTools protocol, and checks isolation, scratchpad conversion, own collections,
+// persistence, capture and recovery.
 // Run after `npx tauri build --debug --no-bundle`:  node scripts/smoke.mjs [exe] [screenshot-dir]
+// (llvm-mingw builds land in src-tauri/target/x86_64-pc-windows-gnullvm/debug/vertigos.exe: pass that path.)
 import { execSync, spawn } from 'node:child_process'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -11,7 +13,7 @@ import { DatabaseSync } from 'node:sqlite'
 const PORT = 9333
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vertigos-smoke-'))
 const dbFile = path.join(dataDir, 'vertigos.db')
-const exe = process.argv[2] ?? 'src-tauri/target/x86_64-pc-windows-gnullvm/debug/vertigos.exe'
+const exe = process.argv[2] ?? 'src-tauri/target/debug/vertigos.exe'
 const shotDir = process.argv[3]
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
@@ -76,29 +78,53 @@ const check = async (name, fn) => {
   console.log(results.at(-1))
 }
 
-// M: a Phase 1 user updates. Their state.json must come across untouched and they must not see onboarding again.
-const phase1 = {
+/** Writes the saved layout state directly, as if an older version had left it. */
+function writeState(state) {
+  const db = new DatabaseSync(dbFile)
+  try { db.prepare(`INSERT INTO kv (key, value, updated_at) VALUES ('app_state', ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`).run(JSON.stringify(state), Date.now()) } finally { db.close() }
+}
+const savedState = () => JSON.parse(query(`SELECT value FROM kv WHERE key = 'app_state'`)[0].value)
+const PAD_TEXT = 'ideia: hook de 3 segundos'
+
+// K: a 0.4 user with a "Bloco temporário" updates. Its text must become a note, and only then the widget goes.
+let app = await launch() // first start creates the database
+await app.quit()
+writeState({
   version: 1, onboarded: true, activeWorkspaceId: 'home', layouts: [],
-  prefs: { accent: '#7c8cff', scale: 1, reduceMotion: false },
+  prefs: { accent: '#7c8cff', scale: 1, reduceMotion: false, fit: true, theme: 'dark', removed: [] },
   workspaces: ['home', 'work', 'creative', 'research', 'media'].map((id) => ({
     id, name: id, icon: 'home', builtin: true,
-    widgets: id === 'home' ? [{ id: 'pad1', type: 'scratchpad', size: 'fill', span: 2, collapsed: false, hidden: false, settings: { text: 'ideia: hook de 3 segundos' } }] : [],
+    widgets: id === 'home' ? [{ id: 'pad1', type: 'scratchpad', title: 'Ideias', size: 'fill', span: 2, collapsed: false, hidden: false, settings: { text: PAD_TEXT } }] : [],
   })),
-}
-fs.writeFileSync(path.join(dataDir, 'state.json'), JSON.stringify(phase1))
-
-let app = await launch()
-await check('M1 Phase 1 data is imported into SQLite; onboarding is skipped', async () => {
-  await app.waitFor(`document.querySelector('textarea')?.value === 'ideia: hook de 3 segundos'`)
-  assert.ok(fs.existsSync(path.join(dataDir, 'state.migrated.json')), 'old file kept as a safety copy')
-  assert.ok(!fs.existsSync(path.join(dataDir, 'state.json')))
-  assert.match(query(`SELECT value FROM kv WHERE key = 'app_state'`)[0].value, /hook de 3 segundos/)
 })
-await check('M2 a daily backup exists and already holds the imported state', async () => {
-  const [backup] = fs.readdirSync(path.join(dataDir, 'backups'))
-  const b = new DatabaseSync(path.join(dataDir, 'backups', backup), { readOnly: true })
-  assert.match(b.prepare(`SELECT value FROM kv WHERE key = 'app_state'`).get().value, /hook de 3 segundos/)
-  b.close()
+app = await launch()
+await check('K1 scratchpad text becomes a note on the next start and the widget is removed', async () => {
+  await app.waitFor(`document.body.innerText.includes('agora é uma nota')`)
+  const notes = query(`SELECT data FROM records WHERE entity = 'notes' AND deleted_at IS NULL`).map((r) => JSON.parse(r.data))
+  assert.deepEqual(notes.map((n) => [n.title, n.body]), [['Ideias', PAD_TEXT]])
+  await sleep(1000) // the state save is debounced
+  assert.ok(!JSON.stringify(savedState()).includes('scratchpad'), 'scratchpad still in the saved state')
+})
+await check('W1 own collection w.<id>: saves, lists, searches, trash and back; bad names refused', async () => {
+  const rec = await app.evaluate(V('db_upsert', { entity: 'w.smoke', rec: { title: 't', data: { a: 1 }, extra: 'x' } }))
+  assert.match(rec.id, /^wd_/)
+  const [row] = query(`SELECT data FROM records WHERE entity = 'w.smoke' AND id = ?`, rec.id)
+  assert.deepEqual(JSON.parse(row.data).data, { a: 1 })
+  assert.equal(JSON.parse(row.data).extra, undefined, 'extra field kept')
+  assert.equal((await app.evaluate(V('db_list', { entity: 'w.smoke' }))).length, 1)
+  const hits = await app.evaluate(V('db_search', { q: 't' }))
+  assert.ok(hits.some((h) => h.entity === 'w.smoke' && h.id === rec.id), JSON.stringify(hits))
+  await app.evaluate(V('db_remove', { entity: 'w.smoke', id: rec.id }))
+  assert.equal((await app.evaluate(V('db_list', { entity: 'w.smoke' }))).length, 0)
+  await app.evaluate(V('db_restore', { entity: 'w.smoke', id: rec.id }))
+  assert.equal((await app.evaluate(V('db_list', { entity: 'w.smoke' }))).length, 1)
+  for (const entity of ['w.Smoke', 'w.', 'w.a', 'x.smoke', 'w.smoke/../x']) {
+    const err = await app.evaluate(Err(V('db_upsert', { entity, rec: { title: 't', data: {} } })))
+    assert.notEqual(err, 'ok', `${entity} accepted`)
+    assert.match(err, /[a-zà-ú]{4,}/i, `${entity}: unreadable error ${err}`)
+  }
+  assert.notEqual(await app.evaluate(Err(V('db_upsert', { entity: 'w.smoke', rec: { title: 'sem data' } }))), 'ok', 'missing data accepted')
+  await app.evaluate(V('db_remove', { entity: 'w.smoke', id: rec.id }))
 })
 await check('A2 renderer is isolated (no Node, only the bridge)', async () => {
   assert.equal(await app.evaluate(`typeof require + '|' + typeof process`), 'undefined|undefined')
@@ -138,11 +164,9 @@ await check('D1 scripts are refused, missing paths are reported, valid folders p
 // B: capture from the widget, then from the global capture window; the main window sees it without reload.
 await check('B1 capture widget saves to the inbox in the database', async () => {
   // Add the capture widget through the same command the palette uses.
-  await app.waitFor(`document.body.innerText.includes('Novidades:')`)
-  await app.evaluate(`[...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Outros widgets').click()`)
-  await app.waitFor(`[...document.querySelectorAll('dialog button')].some(b => b.textContent.includes('Adicionar'))`)
-  // Captura rápida is the first widget listed.
-  await app.evaluate(`[...document.querySelectorAll('dialog button')].find(b => b.textContent.trim() === 'Adicionar').click()`)
+  await app.evaluate(`document.querySelector('button[aria-label^="Adicionar widget"]').click()`)
+  await app.waitFor(`[...document.querySelectorAll('dialog button')].some(b => b.textContent.trim() === 'Adicionar')`)
+  await app.evaluate(`[...document.querySelectorAll('dialog button')].find(b => b.textContent.trim() === 'Adicionar' && b.parentElement.textContent.includes('Captura rápida')).click()`)
   await app.waitFor(`!!document.querySelector('textarea[aria-label="Captura rápida"]')`)
   await app.type('textarea[aria-label="Captura rápida"]', 'Hook: o erro que ninguém vê')
   await app.key('textarea[aria-label="Captura rápida"]', 'Enter')
@@ -252,10 +276,10 @@ await app.quit()
 
 // E: close and reopen: everything is still there.
 app = await launch()
-await check('E1 reopen restores layout, text and records', async () => {
-  await app.waitFor(`document.querySelector('textarea')?.value === 'ideia: hook de 3 segundos'`)
+await check('E1 reopen restores layout and records; the scratchpad note is not made twice', async () => {
   await app.waitFor(`document.body.innerText.includes('Caixa de entrada (2)')`)
   assert.equal(query(`SELECT count(*) n FROM records WHERE entity = 'swipes' AND deleted_at IS NULL`)[0].n, 1)
+  assert.equal(query(`SELECT count(*) n FROM records WHERE entity = 'notes' AND deleted_at IS NULL`)[0].n, 1)
 })
 await check('E2 window bounds were saved on close', async () => assert.ok(JSON.parse(query(`SELECT value FROM kv WHERE key = 'window_state'`)[0].value).bounds))
 await app.quit()
@@ -266,7 +290,10 @@ fs.writeFileSync(dbFile, Buffer.alloc(8192, 7))
 app = await launch()
 await check('F1 damaged database recovers from the backup and tells the user', async () => {
   await app.waitFor(`document.body.innerText.includes('Recuperamos seus dados do backup')`)
-  await app.waitFor(`document.querySelector('textarea')?.value === 'ideia: hook de 3 segundos'`)
+  // The newest backup (S2, manual) wins over today's daily one: inbox, swipe and the converted note are all back.
+  await app.waitFor(`document.body.innerText.includes('Caixa de entrada (2)')`)
+  assert.match(query(`SELECT data FROM records WHERE entity = 'notes' AND deleted_at IS NULL`)[0]?.data ?? '', /hook de 3 segundos/)
+  assert.equal(query(`SELECT count(*) n FROM records WHERE entity = 'swipes' AND deleted_at IS NULL`)[0].n, 1)
   assert.ok(fs.readdirSync(dataDir).some((f) => f.includes('corrupt')))
 })
 await app.shot('3-recovered.png')

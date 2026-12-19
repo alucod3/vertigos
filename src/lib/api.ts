@@ -1,5 +1,5 @@
 import { tauriBridge } from './tauri-bridge.ts'
-import { describe, ENTITY_NAMES, fold, sanitize, searchText, type Entity, type NoteVersion, type SearchHit } from './entities.ts'
+import { describe, ENTITY_NAMES, fold, isEntity, sanitize, searchText, type AnyEntity, type NoteVersion, type SearchHit } from './entities.ts'
 
 export type DisplayInfo = {
   id: number
@@ -12,7 +12,7 @@ export type DisplayInfo = {
   current: boolean
 }
 
-export type LoadResult = { state: unknown; source: 'main' | 'backup' | 'fresh'; problem?: string; path?: string; migratedFrom?: string }
+export type LoadResult = { state: unknown; source: 'main' | 'backup' | 'fresh'; problem?: string; path?: string }
 export type Diagnostics = {
   app: string; tauri: string; webview: string; sqlite: string; os: string; packaged: boolean
   uptimeMin: number; memoryMB: number; processes: number
@@ -38,15 +38,16 @@ type Rec = Record<string, unknown> & { id: string; createdAt: number; updatedAt:
 export type Bridge = {
   load(): Promise<LoadResult>
   save(state: unknown): Promise<{ ok: true; savedAt: number }>
-  saveSync(state: unknown): { ok: boolean; error?: string }
+  /** Best effort while the page unloads; returns before the write ends. The desktop window waits for `save` instead. */
+  saveSync(state: unknown): void
   db: {
-    list(entity: Entity): Promise<Rec[]>
-    upsert(entity: Entity, rec: unknown): Promise<Rec>
-    remove(entity: Entity, id: string): Promise<boolean>
-    restore(entity: Entity, id: string): Promise<Rec | null>
+    list(entity: AnyEntity): Promise<Rec[]>
+    upsert(entity: AnyEntity, rec: unknown): Promise<Rec>
+    remove(entity: AnyEntity, id: string): Promise<boolean>
+    restore(entity: AnyEntity, id: string): Promise<Rec | null>
     search(q: string): Promise<SearchHit[]>
     history(noteId: string): Promise<NoteVersion[]>
-    onChanged(fn: (entity: Entity) => void): () => void
+    onChanged(fn: (entity: AnyEntity) => void): () => void
   }
   shortcuts: {
     open(id: string): Promise<{ ok: boolean; error?: string }>
@@ -101,7 +102,6 @@ export type Bridge = {
     rate(from: string, to: string): Promise<{ rate: number; date: string }>
     stats(): Promise<SystemStats>
   }
-  /** Asks in a system dialog, then clears that service's saved session. False when cancelled. */
   /** Voice to text through the user's own Handy app (offline). */
   dictation: {
     /** bindings: Handy's own shortcuts ("Ctrl+Espaço"…), read from its settings. */
@@ -122,6 +122,7 @@ export type Bridge = {
     openSpotify(url: string): Promise<'app' | 'web'>
   }
   messenger: {
+    /** Asks in a system dialog, then clears that service's saved session. False when cancelled. */
     logout(service: 'whatsapp' | 'telegram'): Promise<boolean>
     /** Lays the service's own webview over the widget's empty box (CSS pixels), or hides it (null). */
     place(service: 'whatsapp' | 'telegram', rect: { x: number; y: number; w: number; h: number } | null): Promise<void>
@@ -140,8 +141,8 @@ export type Bridge = {
 const KEY = 'vertigos.state'
 const DB_KEY = 'vertigos.db'
 
-// shortcut: plain-browser fallback (localStorage) so the UI can be previewed with `vite` alone; the desktop app always uses SQLite through the preload bridge.
-type Row = Rec & { _entity: Entity; _deleted?: number }
+// shortcut: plain-browser fallback (localStorage) so the UI can be previewed with `vite` alone; the desktop app always uses SQLite through the Rust commands (tauri-bridge.ts).
+type Row = Rec & { _entity: AnyEntity; _deleted?: number }
 const rows = (): Row[] => JSON.parse(localStorage.getItem(DB_KEY) ?? '[]')
 const setRows = (r: Row[]) => localStorage.setItem(DB_KEY, JSON.stringify(r))
 const clean = ({ _entity, _deleted, ...r }: Row): Rec => r
@@ -156,16 +157,13 @@ const browserBridge: Bridge = {
     localStorage.setItem(KEY, JSON.stringify(state))
     return { ok: true, savedAt: Date.now() }
   },
-  saveSync(state) {
-    localStorage.setItem(KEY, JSON.stringify(state))
-    return { ok: true }
-  },
+  saveSync(state) { localStorage.setItem(KEY, JSON.stringify(state)) },
   db: {
     async list(entity) { return rows().filter((r) => r._entity === entity && !r._deleted).map(clean) },
     async upsert(entity, raw) {
       const data = sanitize(entity, raw)
       const all = rows()
-      const id = (raw as { id?: string }).id ?? `${entity.slice(0, 2)}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`
+      const id = (raw as { id?: string }).id ?? `${isEntity(entity) ? entity.slice(0, 2) : 'wd'}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`
       const prev = all.find((r) => r.id === id)
       const now = Date.now()
       const row: Row = { ...data, id, createdAt: prev?.createdAt ?? now, updatedAt: now, _entity: entity }
@@ -183,7 +181,7 @@ const browserBridge: Bridge = {
       if (!words.length) return []
       return rows()
         .filter((r) => !r._deleted && words.every((w) => searchText(r._entity, r).includes(w)))
-        .sort((a, b) => ENTITY_NAMES.indexOf(a._entity) - ENTITY_NAMES.indexOf(b._entity))
+        .sort((a, b) => rank(a._entity) - rank(b._entity))
         .map((r) => ({ entity: r._entity, id: r.id, ...describe(r._entity, r) }))
     },
     async history() { return [] },
@@ -260,10 +258,11 @@ const browserBridge: Bridge = {
   platform: 'browser',
 }
 
+// Built-in collections first, in their declared order; widgets' own collections after.
+const rank = (e: AnyEntity) => (isEntity(e) ? ENTITY_NAMES.indexOf(e) : ENTITY_NAMES.length)
+
 export const isDesktop = '__TAURI_INTERNALS__' in window
 export const api: Bridge = isDesktop ? tauriBridge : browserBridge
-/** Local media file, served by id only (never by path). */
-export const mediaSrc = (id: string) => `http://vmedia.localhost/${encodeURIComponent(id)}`
 
 /** Browser preview copy: async API, or a hidden textarea when the page is not focused. */
 async function copyInPage(text: string) {

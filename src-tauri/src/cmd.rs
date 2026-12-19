@@ -41,7 +41,7 @@ pub fn store_load(ctx: State<Ctx>) -> Value {
     let db = ctx.db.lock().unwrap();
     let state = db.kv_get("app_state");
     let source = db.recovered.clone().unwrap_or_else(|| if state.is_null() { "fresh" } else { "main" }.into());
-    json!({ "state": state, "source": source, "problem": db.problem, "path": db.file, "migratedFrom": ctx.migrated_from })
+    json!({ "state": state, "source": source, "problem": db.problem, "path": db.file })
 }
 
 #[tauri::command]

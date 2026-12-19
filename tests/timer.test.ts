@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import * as T from '../src/widgets/timer-logic.ts'
+import * as T from '../src/widgets/timer/logic.ts'
 
 test('countdown uses wall-clock time, so it keeps counting while the app is closed', () => {
   const s = { mode: 'timer' as const, duration: 600, ...T.start({ mode: 'timer', duration: 600 }, 0) }
