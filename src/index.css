@@ -5,12 +5,12 @@
   --font-sans: "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
   /* Escuro (padrão). Every text colour passes WCAG AA (4.5:1) on every surface; faint included. */
-  --color-bg: #0c0c0e;
-  --color-s1: #131316;
-  --color-s2: #18181c;
-  --color-s3: #212126;
-  --color-line: #27272d;
-  --color-line-strong: #3a3a42;
+  --color-bg: #0b0b0f;
+  --color-s1: #121218;
+  --color-s2: #17171e;
+  --color-s3: #20202a;
+  --color-line: #262631;
+  --color-line-strong: #383846;
   --color-fg: #ededf0;
   --color-muted: #a1a1aa;
   --color-faint: #8a8a94;
@@ -42,7 +42,8 @@ html { font-size: calc(14px * var(--ui-scale, 1)); color-scheme: dark; }
 html, body, #root { height: 100%; }
 body {
   margin: 0;
-  background: var(--color-bg);
+  /* A faint glow of the accent at the top: depth without noise. */
+  background: radial-gradient(120% 60% at 50% -10%, color-mix(in srgb, var(--color-accent) 9%, transparent), transparent 60%), var(--color-bg);
   color: var(--color-fg);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
@@ -59,6 +60,33 @@ input, textarea, [contenteditable] { user-select: text; }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-thumb { background: var(--color-s3); border-radius: 8px; border: 3px solid transparent; background-clip: content-box; }
 ::-webkit-scrollbar-thumb:hover { background-color: var(--color-line-strong); }
+
+/* Grid (react-grid-layout): where a dragged widget will land, and the resize handles of adjust mode. */
+.react-grid-item.react-grid-placeholder {
+  background: color-mix(in srgb, var(--color-accent) 14%, transparent);
+  border: 2px dashed color-mix(in srgb, var(--color-accent) 70%, transparent);
+  border-radius: 1rem;
+  opacity: 1;
+}
+.react-grid-item.react-draggable-dragging > .wf { box-shadow: 0 24px 48px -12px rgb(0 0 0 / 0.6), 0 0 0 1px var(--color-accent); transform: scale(1.01); }
+.wf-resize { position: absolute; z-index: 5; touch-action: none; display: none; }
+.wf-arranging .wf-resize { display: block; }
+.wf-resize::after { content: ""; position: absolute; border-radius: 999px; background: var(--color-accent); opacity: 0.55; transition: opacity 120ms, transform 120ms; }
+.wf-resize:hover::after { opacity: 1; }
+.wf-resize-s { left: 1.5rem; right: 1.5rem; bottom: -4px; height: 12px; cursor: ns-resize; }
+.wf-resize-s::after { left: 50%; bottom: 4px; width: 2.5rem; height: 4px; transform: translateX(-50%); }
+.wf-resize-e, .wf-resize-w { top: 3rem; bottom: 1.5rem; width: 12px; cursor: ew-resize; }
+.wf-resize-e { right: -4px; }
+.wf-resize-w { left: -4px; }
+.wf-resize-e::after, .wf-resize-w::after { top: 50%; width: 4px; height: 2.5rem; transform: translateY(-50%); }
+.wf-resize-e::after { right: 4px; }
+.wf-resize-w::after { left: 4px; }
+.wf-resize-se, .wf-resize-sw { bottom: -4px; width: 20px; height: 20px; }
+.wf-resize-se { right: -4px; cursor: nwse-resize; }
+.wf-resize-sw { left: -4px; cursor: nesw-resize; }
+.wf-resize-se::after, .wf-resize-sw::after { bottom: 5px; width: 10px; height: 10px; border-radius: 3px; }
+.wf-resize-se::after { right: 5px; }
+.wf-resize-sw::after { left: 5px; }
 
 @keyframes in-up { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 .anim-in { animation: in-up 140ms ease-out; }

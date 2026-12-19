@@ -15,6 +15,7 @@ export function source(m: Pick<Media, 'url' | 'path'>) {
   const host = (() => { try { return new URL(m.url!).hostname.replace(/^www\./, '') } catch { return '' } })()
   if (/youtube\.com|youtu\.be/.test(host)) return 'YouTube'
   if (/twitch\.tv/.test(host)) return 'Twitch'
+  if (/kick\.com/.test(host)) return 'Kick'
   if (/spotify\.com/.test(host)) return 'Spotify'
   if (/podcasts\.apple\.com|anchor\.fm/.test(host)) return 'Podcast'
   return host
@@ -22,7 +23,7 @@ export function source(m: Pick<Media, 'url' | 'path'>) {
 
 /**
  * Everything plays inside the widget: local files in a native player, links in the service's own player
- * (YouTube, Twitch, Spotify embeds, or the page itself), so its login, DRM rules and controls are the real ones.
+ * (YouTube, Twitch, Kick, Spotify embeds, or the page itself), so its login, DRM rules and controls are the real ones.
  */
 export default function MediaWidget({ ctx }: WidgetProps<'media'>) {
   const media = ctx.useCollection('media')
@@ -127,7 +128,7 @@ export default function MediaWidget({ ctx }: WidgetProps<'media'>) {
       <DataGate items={items} error={error} retry={retry}>
         {list.length === 0 ? (
           <div className="flex flex-1 flex-col items-center justify-start gap-2 p-4 pt-10 text-center text-sm text-faint">
-            <p>{all.length ? 'Nada aqui.' : 'Guarde vídeos do YouTube, lives da Twitch, podcasts e arquivos do computador.'}</p>
+            <p>{all.length ? 'Nada aqui.' : 'Guarde vídeos do YouTube, lives da Twitch e do Kick, podcasts e arquivos do computador.'}</p>
             {!all.length && <Button onClick={() => setAdding(true)}><Plus size={14} /> Adicionar mídia</Button>}
           </div>
         ) : (
@@ -183,7 +184,7 @@ function AddMedia({ ctx, media, open, cats, onClose }: { ctx: WidgetContext<'med
     <Modal open={open} onClose={close} label="Adicionar mídia" className="mx-auto mt-[10vh] w-[min(28rem,calc(100vw-2rem))]">
       <form className="flex flex-col gap-3 p-4" onSubmit={(e) => { e.preventDefault(); submit() }}>
         <h2 className="font-semibold">Adicionar mídia</h2>
-        <TextInput data-autofocus value={f.link} onChange={(e) => setF({ ...f, link: e.target.value, path: '' })} placeholder="Link do YouTube, Twitch, podcast…" aria-label="Link" />
+        <TextInput data-autofocus value={f.link} onChange={(e) => setF({ ...f, link: e.target.value, path: '' })} placeholder="Link do YouTube, Twitch, Kick, podcast…" aria-label="Link" />
         {isDesktop && (
           <div className="flex items-center gap-2 text-xs text-muted">
             ou <Button type="button" variant="ghost" className="h-7 px-2 text-xs" onClick={pick}><FolderOpen size={13} /> Arquivo do computador</Button>

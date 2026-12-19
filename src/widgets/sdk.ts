@@ -48,7 +48,7 @@ export type Collection<R extends Base> = {
 
 export type WidgetContext<C extends Capability = Capability> = {
   /** This instance on screen (unique id per instance; several exist when the manifest says `multiple`). */
-  instance: { id: string; title?: string; size: WidgetSize; span: 1 | 2 }
+  instance: { id: string; title?: string; /** Columns (of 4) and rows it takes on the grid. */ w: number; h: number }
   /** Settings of this instance. Settings only: content goes to collections. */
   settings: Record<string, unknown>
   /** Keys starting with "_" are run state: not copied to duplicates or saved layouts. */
@@ -82,7 +82,7 @@ export type WidgetManifest<C extends Capability = never> = {
   description: string
   icon: LucideIcon
   category: WidgetCategory
-  /** Size when added. */
+  /** Size when added: height hint (rows) and one column of two or the full width. */
   size: WidgetSize
   span: 1 | 2
   /** More than one instance may exist. */

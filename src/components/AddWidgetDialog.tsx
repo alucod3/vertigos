@@ -62,7 +62,7 @@ export function AddWidgetDialog({ open, onClose }: { open: boolean; onClose: () 
               {hidden.map((w) => {
                 const def = widgetDef(w.type)
                 return (
-                  <Row key={w.id} icon={def?.icon} name={w.title ?? def?.name ?? w.type} description="Oculto. Restaure para voltar ao lugar onde estava.">
+                  <Row key={w.id} icon={def?.icon} name={w.title ?? def?.name ?? w.type} description="Oculto. Restaure para mostrar de novo, no primeiro espaço livre.">
                     <Button onClick={() => { dispatch({ type: 'widget/update', id: w.id, patch: { hidden: false } }); revealWidget(w.id); onClose() }}>
                       <Eye size={14} /> Restaurar
                     </Button>

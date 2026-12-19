@@ -100,7 +100,7 @@ Repare: o campo só é limpo depois que `save` resolveu (o banco confirmou a gra
 | `id` | Igual ao nome da pasta. Regra acima. |
 | `name`, `description`, `icon` | Como aparece na loja e no cabeçalho. `icon` vem do `lucide-react`. |
 | `category` | `Essenciais`, `Produtividade`, `Comunicação`, `Criação`, `Mídia`, `Automação` ou `Ferramentas`. |
-| `size`, `span` | Tamanho ao adicionar: `size` é `sm`, `md`, `lg`, `xl` ou `fill` (ocupa o que sobra); `span` é `1` (meia largura) ou `2` (largura toda). |
+| `size`, `span` | Tamanho inicial ao adicionar: `size` (`sm`, `md`, `lg`, `xl`, `fill`) vira a altura em linhas; `span` é `1` (meia largura) ou `2` (largura toda). Depois o usuário ajusta na grade. |
 | `multiple` | `true` se pode haver mais de um na tela. Cada instância tem as próprias `settings`. |
 | `toggles` | Opções liga/desliga no menu do widget, gravadas em `settings[key]`. |
 | `collections` | Coleções compartilhadas que ele lê ou grava: `inbox`, `tasks`, `projects`, `notes`, `shortcuts`, `swipes`, `media`, `routines`. |
@@ -113,7 +113,7 @@ Repare: o campo só é limpo depois que `save` resolveu (o banco confirmou a gra
 
 | Membro | O que faz |
 |---|---|
-| `instance` | `id`, `title`, `size` e `span` desta instância. |
+| `instance` | `id`, `title`, `w` (colunas, 1 a 4) e `h` (linhas) desta instância. |
 | `settings`, `setSettings(patch)` | Configurações desta instância (não conteúdo: conteúdo vai para coleções). Chaves que começam com `_` são estado de execução e não vão para cópias nem layouts salvos. |
 | `useOwnCollection()` | A coleção `w.<id>`. |
 | `useCollection(nome)` | Uma coleção compartilhada declarada em `collections`. Pedir outra lança erro. |

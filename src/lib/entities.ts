@@ -58,7 +58,7 @@ export type Routine = Base & { name: string; workspaceId?: string; hotkey?: stri
 export const ACTION_KINDS = ['app', 'folder', 'file', 'url', 'script'] as const
 export const SCRIPT_EXT = /\.(bat|cmd)$/i
 
-/** A web link (YouTube, Twitch, podcast, live) or a local audio/video file. */
+/** A web link (YouTube, Twitch, Kick, podcast, live) or a local audio/video file. */
 export type Media = Base & { title: string; url?: string; path?: string; category?: string; favorite?: boolean; later?: boolean; playedAt?: number
   /** Seconds where a local file was paused, to pick up from there. */
   position?: number }
@@ -87,6 +87,18 @@ export function playerUrl(raw: string, autoplay: boolean, startSec = 0, parent =
     const base = `https://player.twitch.tv/?parent=${parent}&autoplay=${autoplay}`
     if (a === 'videos' && /^\d+$/.test(b ?? '')) return `${base}&video=v${b}`
     if (a && !b && /^\w+$/.test(a)) return `${base}&channel=${a}`
+  }
+  if (host === 'kick.com') {
+    const KICK_PAGES = ['browse', 'categories', 'category', 'following', 'search', 'settings', 'dashboard', 'subscriptions', 'video', 'clips', 'privacy-policy', 'terms-of-service', 'community-guidelines', 'dmca-policy']
+    const [a, b, c] = u.pathname.split('/').filter(Boolean)
+    const q = `autoplay=${autoplay}&muted=false`
+    if (a && b === 'videos' && /^[\w-]+$/.test(c ?? '')) return `https://player.kick.com/video/${c}?${q}`
+    if (a && b === 'clips' && /^[\w-]+$/.test(a) && /^[\w-]+$/.test(c ?? '')) return `https://player.kick.com/${a}?clip=${c}&${q}`
+    // Site pages that are not channels open as a page, not as an empty player.
+    if (a && !b && /^[\w-]+$/.test(a) && !KICK_PAGES.includes(a.toLowerCase())) {
+      const clip = u.searchParams.get('clip')
+      return clip && /^[\w-]+$/.test(clip) ? `https://player.kick.com/${a}?clip=${clip}&${q}` : `https://player.kick.com/${a}?${q}`
+    }
   }
   if (host === 'open.spotify.com' && /^\/(episode|show|track|album|playlist)\/\w+/.test(u.pathname)) return `https://open.spotify.com/embed${u.pathname}`
   return raw

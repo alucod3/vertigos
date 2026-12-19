@@ -59,9 +59,9 @@ $env:AR_x86_64_pc_windows_gnullvm = "llvm-ar"
 
 Com `CARGO_BUILD_TARGET` definido, os binários saem em `src-tauri\target\x86_64-pc-windows-gnullvm\...`.
 
-Nesse modo o app depende da `WebView2Loader.dll` ao lado do `.exe` (com o MSVC ela entra no próprio `.exe`). Para o instalador levar a DLL, gere com `npx tauri build --config src-tauri/tauri.gnu.conf.json`.
+Nesse modo o app depende da `WebView2Loader.dll` ao lado do `.exe` (com o MSVC ela entra no próprio `.exe`). Para o instalador levar a DLL, gere com `npx tauri build --config src-tauri/tauri.gnu.conf.json`. Numa pasta nova a DLL ainda não existe: rode antes `npx tauri build --no-bundle` uma vez.
 
-Se a compilação falhar com caminho não encontrado, a pasta passou de 260 caracteres: mapeie uma letra curta (`subst V: <pasta>`) e rode de `V:\`.
+Se a compilação falhar com caminho não encontrado, a pasta passou de 260 caracteres: use uma pasta de build curta antes de compilar, sem criar disco: `$env:CARGO_TARGET_DIR = "C:\t"`.
 
 **Criar um widget:** cada widget é uma pasta em `src/widgets/<id>/` com `manifest.ts` e o componente; nenhum outro arquivo muda. O passo a passo está em [docs/WIDGETS.md](docs/WIDGETS.md). Antes de abrir um PR, leia o [CONTRIBUTING.md](CONTRIBUTING.md).
 

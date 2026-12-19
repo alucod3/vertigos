@@ -139,16 +139,19 @@ export default function App() {
 
   return (
     <Shell>
-      <header data-tauri-drag-region className={`flex h-10 shrink-0 items-center gap-1 pl-3 ${isDesktop ? 'pr-[8.25rem]' : 'pr-2'}`}>
-        <span className="mr-2 text-[0.93rem] font-semibold tracking-tight">Vertig<span className="text-accent">OS</span></span>
+      <header data-tauri-drag-region className={`flex h-12 shrink-0 items-center gap-2 pl-3 ${isDesktop ? 'pr-[8.25rem]' : 'pr-2'}`}>
+        <span data-tauri-drag-region className="mr-1 flex items-center gap-2 text-[0.95rem] font-semibold tracking-tight">
+          <span aria-hidden className="grid size-6 place-items-center rounded-lg bg-gradient-to-br from-accent to-accent/50 text-[0.7rem] font-bold text-on-accent shadow-[0_4px_12px_-4px] shadow-accent/60">V</span>
+          <span>Vertig<span className="text-accent">OS</span></span>
+        </span>
         <button
           onClick={() => setPalette(true)}
-          className="no-drag flex h-7 min-w-0 max-w-64 flex-1 items-center gap-2 rounded-md border border-line bg-s1 px-2 text-sm text-faint transition-colors hover:border-line-strong hover:text-muted"
+          className="no-drag flex h-8 min-w-0 max-w-80 flex-1 items-center gap-2 rounded-lg border border-line bg-s1/80 px-2.5 text-sm text-faint transition-colors hover:border-line-strong hover:bg-s2 hover:text-muted"
         >
-          <CmdIcon size={13} /> <span className="flex-1 truncate text-left">Comandos</span> <Kbd>Ctrl K</Kbd>
+          <CmdIcon size={14} /> <span className="flex-1 truncate text-left">Buscar, criar ou abrir…</span> <Kbd>Ctrl K</Kbd>
         </button>
         <div data-tauri-drag-region className="flex-1 self-stretch" />
-        <div className="no-drag flex items-center gap-0.5">
+        <div className="no-drag flex items-center gap-0.5 rounded-xl border border-line bg-s1/70 p-0.5">
           <IconButton label="Adicionar widget (Ctrl+Shift+A)" onClick={() => setAdding(true)}><Plus size={17} /></IconButton>
           <LayoutLock />
           <IconButton label="Loja de módulos" onClick={() => setStoreOpen(true)}><Store size={16} /></IconButton>
@@ -168,7 +171,7 @@ export default function App() {
           dispatch({ type: 'workspace/activate', id: state.workspaces[(i + n) % n].id })
           requestAnimationFrame(() => document.querySelector<HTMLElement>('[role=tab][aria-selected=true]')?.focus())
         }}
-        className="flex shrink-0 items-center gap-0.5 overflow-x-auto border-b border-line px-2">
+        className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-line px-3 pb-2">
         {state.workspaces.map((w, i) => {
           const I = ICONS[w.icon] ?? LayoutGrid
           const active = w.id === ws.id
@@ -180,9 +183,9 @@ export default function App() {
               tabIndex={active ? 0 : -1}
               title={i < 9 ? `${w.name} (Ctrl+${i + 1})` : w.name}
               onClick={() => dispatch({ type: 'workspace/activate', id: w.id })}
-              className={`-mb-px flex h-10 shrink-0 items-center gap-1.5 border-b-2 px-2.5 text-[0.93rem] transition-colors ${active ? 'border-accent text-fg' : 'border-transparent text-muted hover:text-fg'}`}
+              className={`flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-3 text-[0.93rem] transition-colors ${active ? 'bg-s3 font-medium text-fg shadow-[inset_0_0_0_1px] shadow-line-strong' : 'text-muted hover:bg-s2 hover:text-fg'}`}
             >
-              <I size={15} /> {w.name}
+              <I size={15} className={active ? 'text-accent' : ''} /> {w.name}
             </button>
           )
         })}
@@ -263,7 +266,7 @@ function SaveIndicator() {
 
 /** Minimize, maximize and close: the window has no Windows frame. */
 function WindowControls() {
-  const btn = 'flex h-10 w-11 items-center justify-center text-muted transition-colors hover:bg-s2 hover:text-fg focus-visible:outline-none focus-visible:bg-s2'
+  const btn = 'flex h-12 w-11 items-center justify-center text-muted transition-colors hover:bg-s2 hover:text-fg focus-visible:outline-none focus-visible:bg-s2'
   return (
     <div className="fixed right-0 top-0 z-40 flex">
       <button aria-label="Minimizar" title="Minimizar" className={btn} onClick={() => api.window.minimize()}><Minus size={15} /></button>
@@ -282,7 +285,7 @@ function Shell({ children }: { children: React.ReactNode }) {
       {children}
       <div aria-live="polite" className="pointer-events-none fixed bottom-10 right-3 z-50 flex max-w-sm flex-col items-end gap-2">
         {toasts.map((t) => (
-          <div key={t.id} className="anim-in pointer-events-auto flex max-w-full items-center gap-3 rounded-lg border border-line-strong bg-s3 py-2 pl-3 pr-2 text-sm shadow-xl shadow-black/40">
+          <div key={t.id} className="anim-in pointer-events-auto flex max-w-full items-center gap-3 rounded-xl border border-line-strong bg-s3/95 py-2 pl-3.5 pr-2 text-sm shadow-2xl shadow-black/50 backdrop-blur">
             <span className="min-w-0">{t.message}</span>
             {t.undo && (
               <button onClick={() => { t.undo!(); dismiss(t.id) }} className="shrink-0 rounded-md px-2 py-0.5 font-medium text-accent hover:bg-s2">

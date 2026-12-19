@@ -4,7 +4,7 @@ type BtnProps = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' 
 
 export function Button({ variant = 'subtle', className = '', ...p }: BtnProps) {
   const look = {
-    primary: 'bg-accent text-on-accent hover:brightness-110',
+    primary: 'bg-accent text-on-accent shadow-[0_6px_16px_-8px] shadow-accent/70 hover:brightness-110 active:brightness-95',
     subtle: 'bg-s3 text-fg hover:bg-line-strong',
     ghost: 'text-muted hover:bg-s3 hover:text-fg',
     danger: 'bg-danger/15 text-danger hover:bg-danger/25',
@@ -12,7 +12,7 @@ export function Button({ variant = 'subtle', className = '', ...p }: BtnProps) {
   return (
     <button
       {...p}
-      className={`inline-flex h-8 items-center justify-center gap-1.5 rounded-lg px-3 text-[0.93rem] font-medium transition-colors disabled:pointer-events-none disabled:opacity-40 ${look} ${className}`}
+      className={`inline-flex h-8 items-center justify-center gap-1.5 rounded-lg px-3 text-[0.93rem] font-medium transition-[background-color,color,filter] disabled:pointer-events-none disabled:opacity-40 ${look} ${className}`}
     />
   )
 }
@@ -109,12 +109,12 @@ export function Menu({ trigger, items, label }: { trigger: ReactNode; items: Men
         {trigger}
       </button>
       {open && (
-        <div role="menu" aria-label={label} style={pos} className="anim-in fixed z-40 min-w-56 overflow-y-auto whitespace-nowrap rounded-lg border border-line-strong bg-s2 p-1 shadow-xl shadow-black/40">
+        <div role="menu" aria-label={label} style={pos} className="anim-in fixed z-40 min-w-56 overflow-y-auto whitespace-nowrap rounded-xl border border-line-strong bg-s2/95 p-1 shadow-2xl shadow-black/50 backdrop-blur">
           {items.map((it, i) =>
             it === 'separator' ? (
               <div key={i} className="my-1 h-px bg-line" />
             ) : 'heading' in it ? (
-              <div key={i} className="px-2 pb-1 pt-1.5 text-[0.8125rem] font-medium uppercase tracking-wide text-faint">{it.heading}</div>
+              <div key={i} className="px-2 pb-1 pt-2 text-[0.75rem] font-semibold uppercase tracking-wider text-faint">{it.heading}</div>
             ) : (
               <button
                 key={i}
@@ -166,7 +166,7 @@ export function TextInput(p: React.InputHTMLAttributes<HTMLInputElement>) {
   return (
     <input
       {...p}
-      className={`h-8 w-full rounded-lg border border-line bg-s1 px-2.5 text-[0.93rem] placeholder:text-faint focus:border-accent focus:outline-none ${p.className ?? ''}`}
+      className={`h-9 w-full rounded-lg border border-line bg-s1 px-3 text-[0.93rem] placeholder:text-faint transition-shadow focus:border-accent focus:shadow-[0_0_0_3px] focus:shadow-accent/20 focus:outline-none ${p.className ?? ''}`}
     />
   )
 }

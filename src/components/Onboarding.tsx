@@ -1,7 +1,7 @@
 import { ArrowRight, Check } from 'lucide-react'
 import { useState } from 'react'
 import { isDesktop } from '../lib/api.ts'
-import { defaultState, widget, type AppState } from '../state/model.ts'
+import { arrange, defaultState, widget, type AppState } from '../state/model.ts'
 import { useStore } from '../state/store.tsx'
 import { SHORTCUTS } from './shortcuts.ts'
 import { AccentPicker, DisplayPicker } from './SystemDrawer.tsx'
@@ -20,7 +20,7 @@ export function applyPreset(s: AppState, preset: Exclude<Preset, 'keep'>): AppSt
   const base = defaultState().workspaces
   const workspaces =
     preset === 'default' ? base
-    : preset === 'minimal' ? base.map((w) => ({ ...w, widgets: w.id === 'home' ? [widget('clock', { size: 'sm', span: 2 }), widget('capture', { size: 'sm', span: 2 })] : [] }))
+    : preset === 'minimal' ? base.map((w) => ({ ...w, widgets: w.id === 'home' ? arrange([widget('clock', { size: 'sm', span: 2 }), widget('capture', { size: 'sm', span: 2 })]) : [] }))
     : base.map((w) => ({ ...w, widgets: [] }))
   const custom = s.workspaces.filter((w) => !w.builtin)
   return { ...s, workspaces: [...workspaces, ...custom], activeWorkspaceId: 'home', onboarded: true }

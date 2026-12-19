@@ -35,18 +35,17 @@ test('built-in workspaces cannot be deleted; custom ones can, and active falls b
 })
 
 test('move, duplicate and hide act on the right widget', () => {
-  const a = widget('clock'), b = widget('timer'), c = widget('scratchpad')
+  const a = widget('clock'), b = widget('timer', { x: 2 }), c = widget('scratchpad', { y: 5 })
   let s = defaultState()
   s = { ...s, workspaces: s.workspaces.map((w) => (w.id === 'home' ? { ...w, widgets: [a, b, c] } : w)) }
-  s = run(s, { type: 'widget/move', id: c.id, to: 0 })
-  assert.deepEqual(activeWorkspace(s).widgets.map((w) => w.id), [c.id, a.id, b.id])
-  s = run(s, { type: 'widget/move', id: c.id, to: 99 }) // clamped
-  assert.equal(activeWorkspace(s).widgets.at(-1)!.id, c.id)
+  s = run(s, { type: 'widget/layout', items: [{ id: c.id, x: 2, y: 0, w: 2, h: 5 }, { id: b.id, x: 2, y: 5, w: 2, h: 5 }] })
+  assert.deepEqual(activeWorkspace(s).widgets.map((w) => [w.x, w.y]), [[0, 0], [2, 5], [2, 0]])
   s = run(s, { type: 'widget/duplicate', id: a.id })
   const ws = activeWorkspace(s).widgets
   assert.equal(ws.length, 4)
   assert.equal(ws[1].type, 'clock')
   assert.notEqual(ws[1].id, a.id)
+  assert.deepEqual([ws[1].x, ws[1].y], [0, 5]) // first free cell
   s = run(s, { type: 'widget/update', id: b.id, patch: { hidden: true } })
   assert.equal(activeWorkspace(s).widgets.find((w) => w.id === b.id)!.hidden, true)
 })
@@ -68,7 +67,7 @@ test('normalizeState recovers what it can from damaged data and keeps unknown wi
   assert.equal(s.activeWorkspaceId, 'x')
   assert.equal(s.workspaces[0].widgets.length, 1)
   assert.equal(s.workspaces[0].widgets[0].type, 'future-widget')
-  assert.equal(s.workspaces[0].widgets[0].size, 'md')
+  assert.deepEqual([s.workspaces[0].widgets[0].w, s.workspaces[0].widgets[0].h], [2, 5])
   assert.deepEqual(s.workspaces[0].widgets[0].settings, { a: 1 })
   assert.equal(s.prefs.scale, 1.5)
   assert.equal(s.prefs.accent, defaultState().prefs.accent)

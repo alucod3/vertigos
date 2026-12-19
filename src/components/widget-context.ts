@@ -63,7 +63,7 @@ export function useWidgetContext(def: WidgetManifest<Capability>, w: WidgetInsta
     const own = `w.${def.id}` as OwnEntity
     const opens: AnyEntity | undefined = def.opens === 'own' ? own : def.opens
     return {
-      instance: { id: w.id, title: w.title, size: w.size, span: w.span },
+      instance: { id: w.id, title: w.title, w: w.w, h: w.h },
       settings: w.settings,
       setSettings,
       useCollection: (entity) => {
@@ -85,5 +85,5 @@ export function useWidgetContext(def: WidgetManifest<Capability>, w: WidgetInsta
       isDesktop,
       native: nativeFor(def),
     }
-  }, [def, w.id, w.title, w.size, w.span, w.settings, setSettings, openRecord, toast, showWidget, goToWorkspace, workspaces])
+  }, [def, w.id, w.title, w.w, w.h, w.settings, setSettings, openRecord, toast, showWidget, goToWorkspace, workspaces])
 }

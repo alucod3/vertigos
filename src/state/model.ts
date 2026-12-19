@@ -2,6 +2,7 @@
 
 export const STATE_VERSION = 1
 
+/** Size hint in a widget manifest; on screen a widget has a cell on the grid (see `gridSize`). */
 export type WidgetSize = 'sm' | 'md' | 'lg' | 'xl' | 'fill'
 /** A widget manifest id (src/widgets/<id>/manifest.ts). Unknown types are kept, never silently deleted. */
 export type WidgetType = string
@@ -10,8 +11,11 @@ export type WidgetInstance = {
   id: string
   type: WidgetType
   title?: string
-  size: WidgetSize
-  span: 1 | 2
+  /** Cell on the grid (COLS columns): top-left corner and size, in columns and rows. */
+  x: number
+  y: number
+  w: number
+  h: number
   collapsed: boolean
   hidden: boolean
   settings: Record<string, unknown>
@@ -42,7 +46,7 @@ export type Prefs = {
   accent: string
   scale: number
   reduceMotion: boolean
-  /** Widgets share the screen height instead of growing the page (no scrolling). */
+  /** The grid's rows stretch to fill the screen height instead of growing the page (no scrolling). */
   fit: boolean
   theme: Theme
   /** Modules (widget types) the user removed: not loaded, not offered, their widgets kept hidden until reinstalled. */
@@ -63,12 +67,33 @@ export const ACCENTS = ['#7c8cff', '#4fb4ff', '#3ecf8e', '#f5a524', '#f2545b', '
 let counter = 0
 export const uid = (p = 'w') => `${p}_${Date.now().toString(36)}${(counter++).toString(36)}${Math.random().toString(36).slice(2, 6)}`
 
-export function widget(type: WidgetType, over: Partial<WidgetInstance> = {}): WidgetInstance {
-  return { id: uid(), type, size: 'md', span: 1, collapsed: false, hidden: false, settings: {}, ...over }
+/** Grid columns: a widget is a quarter, half, three quarters or the full width. */
+export const COLS = 4
+/** Rows a manifest size hint stands for. */
+export const ROWS: Record<WidgetSize, number> = { sm: 3, md: 5, lg: 8, xl: 12, fill: 16 }
+export const gridSize = (size: WidgetSize = 'md', span: 1 | 2 = 1) => ({ w: span === 2 ? COLS : COLS / 2, h: ROWS[size] })
+
+export type Cell = { x: number; y: number; w: number; h: number }
+const hits = (a: Cell, b: Cell) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+/** First free cell for a w×h widget, top to bottom and left to right, the way phones place a new widget. */
+export function freeSpot(others: Cell[], w: number, h: number): { x: number; y: number } {
+  for (let y = 0; ; y++) for (let x = 0; x <= COLS - w; x++) if (!others.some((o) => hits({ x, y, w, h }, o))) return { x, y }
+}
+/** Places widgets in list order, each in the first free cell (presets and saves from before 0.6). */
+export function arrange(list: WidgetInstance[]): WidgetInstance[] {
+  const out: WidgetInstance[] = []
+  for (const w of list) out.push({ ...w, ...freeSpot(out.filter((o) => !o.hidden), w.w, w.h) })
+  return out
+}
+
+/** A new widget; `widget/add` puts it in the first free cell. */
+export function widget(type: WidgetType, over: Partial<WidgetInstance> & { size?: WidgetSize; span?: 1 | 2 } = {}): WidgetInstance {
+  const { size, span, ...rest } = over
+  return { id: uid(), type, x: 0, y: 0, ...gridSize(size, span), collapsed: false, hidden: false, settings: {}, ...rest }
 }
 
 const builtin = (id: string, name: string, icon: string, widgets: WidgetInstance[]): Workspace =>
-  ({ id, name, icon, builtin: true, widgets })
+  ({ id, name, icon, builtin: true, widgets: arrange(widgets) })
 
 export function defaultState(): AppState {
   return {
@@ -103,26 +128,48 @@ export const WIDGET_ID = /^[a-z][a-z0-9]{1,29}$/
 const OLD_RUN_KEYS: Record<string, string[]> = { timer: ['endAt', 'left', 'swStart', 'swAcc', 'done'], music: ['yt'] }
 const obj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 const str = (v: unknown, d: string) => (typeof v === 'string' && v ? v : d)
+const int = (v: unknown, min: number, max: number) => (typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max ? v : undefined)
 
-function normalizeWidget(raw: unknown): WidgetInstance | null {
+/** A widget, and whether its saved cell was usable (saves before 0.6 had a size and a width instead). */
+function normalizeWidget(raw: unknown): { w: WidgetInstance; placed: boolean } | null {
   if (!obj(raw) || typeof raw.type !== 'string') return null
   const settings = obj(raw.settings) ? { ...raw.settings } : {}
   for (const k of OLD_RUN_KEYS[raw.type] ?? []) {
     if (k in settings) { if (!(`_${k}` in settings)) settings[`_${k}`] = settings[k]; delete settings[k] }
   }
+  const w = int(raw.w, 1, COLS)
+  const h = int(raw.h, 1, 60)
+  const x = w === undefined ? undefined : int(raw.x, 0, COLS - w)
+  const y = int(raw.y, 0, 10_000)
+  const placed = w !== undefined && h !== undefined && x !== undefined && y !== undefined
+  const old = gridSize(SIZES.includes(raw.size as WidgetSize) ? (raw.size as WidgetSize) : 'md', raw.span === 2 ? 2 : 1)
   return {
-    id: str(raw.id, uid()),
-    type: raw.type,
-    title: typeof raw.title === 'string' && raw.title ? raw.title : undefined,
-    size: SIZES.includes(raw.size as WidgetSize) ? (raw.size as WidgetSize) : 'md',
-    span: raw.span === 2 ? 2 : 1,
-    collapsed: raw.collapsed === true,
-    hidden: raw.hidden === true,
-    settings,
+    placed,
+    w: {
+      id: str(raw.id, uid()),
+      type: raw.type,
+      title: typeof raw.title === 'string' && raw.title ? raw.title : undefined,
+      ...(placed ? { x, y, w, h } : { x: 0, y: 0, ...old }),
+      collapsed: raw.collapsed === true,
+      hidden: raw.hidden === true,
+      settings,
+    },
   }
 }
 
-const widgets = (v: unknown) => (Array.isArray(v) ? v.map(normalizeWidget).filter((w): w is WidgetInstance => !!w) : [])
+function widgets(v: unknown): WidgetInstance[] {
+  const list = Array.isArray(v) ? v.map(normalizeWidget).filter((x) => !!x) : []
+  // A save from before 0.6 (nothing on the grid) is laid out in its saved order; otherwise only the
+  // widgets with a broken cell move, to the first free spot around the others.
+  if (!list.some((x) => x.placed)) return arrange(list.map((x) => x.w))
+  const taken = list.filter((x) => x.placed && !x.w.hidden).map((x) => x.w)
+  return list.map((x) => {
+    if (x.placed) return x.w
+    const w = { ...x.w, ...freeSpot(taken, x.w.w, x.w.h) }
+    if (!w.hidden) taken.push(w)
+    return w
+  })
+}
 
 /** Turns whatever was on disk into a valid state, keeping every recoverable piece. */
 export function normalizeState(raw: unknown): AppState {
@@ -189,7 +236,8 @@ export type Action =
   | { type: 'widget/settings'; id: string; patch: Record<string, unknown> }
   | { type: 'widget/remove'; id: string }
   | { type: 'widget/duplicate'; id: string }
-  | { type: 'widget/move'; id: string; to: number }
+  /** Cells the grid ended with after a drag, resize or keyboard move (the widgets it shows). */
+  | { type: 'widget/layout'; items: (Cell & { id: string })[] }
   | { type: 'layout/save'; name: string; id?: string }
   | { type: 'layout/overwrite'; id: string }
   | { type: 'layout/rename'; id: string; name: string }
@@ -263,6 +311,8 @@ export function takeScratchpads(s: AppState): { texts: { widgetId: string; title
   }
 }
 
+const shown = (list: WidgetInstance[]) => list.filter((o) => !o.hidden)
+
 export function reduce(s: AppState, a: Action): AppState {
   switch (a.type) {
     case 'workspace/activate':
@@ -283,9 +333,14 @@ export function reduce(s: AppState, a: Action): AppState {
       return { ...s, workspaces, activeWorkspaceId: s.activeWorkspaceId === a.id ? workspaces[0].id : s.activeWorkspaceId }
     }
     case 'widget/add':
-      return mapActive(s, (w) => ({ ...w, widgets: [...w.widgets, a.widget] }), a.workspaceId)
+      return mapActive(s, (w) => ({ ...w, widgets: [...w.widgets, { ...a.widget, ...freeSpot(shown(w.widgets), a.widget.w, a.widget.h) }] }), a.workspaceId)
     case 'widget/update':
-      return mapWidgetOwner(s, a.id, (list) => list.map((w) => (w.id === a.id ? { ...w, ...a.patch } : w)))
+      return mapWidgetOwner(s, a.id, (list) => list.map((w) => {
+        if (w.id !== a.id) return w
+        // Shown again: back in a free cell, not on top of what took its place meanwhile.
+        const back = a.patch.hidden === false && w.hidden ? freeSpot(shown(list), w.w, w.h) : {}
+        return { ...w, ...a.patch, ...back }
+      }))
     case 'widget/settings':
       return mapWidgetOwner(s, a.id, (list) => list.map((w) => (w.id === a.id ? { ...w, settings: { ...w.settings, ...a.patch } } : w)))
     case 'widget/remove': {
@@ -297,18 +352,22 @@ export function reduce(s: AppState, a: Action): AppState {
       return mapWidgetOwner(s, a.id, (list) => {
         const i = list.findIndex((w) => w.id === a.id)
         const copy = { ...cloneWidget(list[i]), hidden: false }
+        Object.assign(copy, freeSpot(shown(list), copy.w, copy.h))
         return [...list.slice(0, i + 1), copy, ...list.slice(i + 1)]
       })
-    case 'widget/move':
-      return mapWidgetOwner(s, a.id, (list) => {
-        const from = list.findIndex((w) => w.id === a.id)
-        const to = Math.max(0, Math.min(list.length - 1, a.to))
-        if (from === to) return list
-        const next = [...list]
-        const [item] = next.splice(from, 1)
-        next.splice(to, 0, item)
-        return next
-      })
+    case 'widget/layout': {
+      const cells = new Map(a.items.map((c) => [c.id, c]))
+      // A collapsed widget shows one row; its own height is kept for when it opens again.
+      const next = (w: WidgetInstance) => {
+        const c = cells.get(w.id)
+        return c ? { x: c.x, y: c.y, w: c.w, h: w.collapsed ? w.h : c.h } : null
+      }
+      const changed = (w: WidgetInstance) => { const c = next(w); return !!c && (c.x !== w.x || c.y !== w.y || c.w !== w.w || c.h !== w.h) }
+      return {
+        ...s,
+        workspaces: s.workspaces.map((ws) => (ws.widgets.some(changed) ? { ...ws, widgets: ws.widgets.map((w) => (changed(w) ? { ...w, ...next(w) } : w)) } : ws)),
+      }
+    }
     case 'layout/save': {
       const now = Date.now()
       const ws = activeWorkspace(s)

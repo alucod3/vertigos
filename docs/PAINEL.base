@@ -1,0 +1,65 @@
+views:
+  - type: table
+    name: Features em aberto
+    filters:
+      and:
+        - file.inFolder("FEATURES")
+        - status != "DONE"
+        - status != "CANCELLED"
+    order:
+      - file.name
+      - status
+      - origin
+      - version
+  - type: table
+    name: Bugs abertos
+    filters:
+      and:
+        - file.inFolder("BUGS")
+        - status != "CLOSED"
+        - status != "WONTFIX"
+    order:
+      - file.name
+      - status
+      - severity
+      - origin
+  - type: table
+    name: Planners aguardando aprovação
+    filters:
+      and:
+        - file.name.startsWith("PLANNER")
+        - or:
+            - status == "DRAFT"
+            - status == "IN_REVIEW"
+    order:
+      - file.name
+      - status
+      - version
+  - type: table
+    name: Decisões (ADRs)
+    filters:
+      and:
+        - file.inFolder("DECISIONS")
+    order:
+      - file.name
+      - status
+      - date
+  - type: table
+    name: Lições do projeto
+    filters:
+      and:
+        - file.inFolder("PROJECT-LESSONS")
+    order:
+      - file.name
+      - status
+      - area
+  - type: table
+    name: Todas as features
+    filters:
+      and:
+        - file.inFolder("FEATURES")
+    order:
+      - file.name
+      - status
+      - origin
+      - version
