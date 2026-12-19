@@ -1,6 +1,6 @@
 ---
 version: 0.6.0
-status: APPROVED   # DRAFT | IN_REVIEW | APPROVED | COMPLETED | REJECTED
+status: COMPLETED   # DRAFT | IN_REVIEW | APPROVED | COMPLETED | REJECTED
 prepared_by: orchestrator
 reviewed_by: orchestrator
 approved_by: alucod3

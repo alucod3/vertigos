@@ -11,7 +11,7 @@ tags: [projeto/vertigos]
 | 0.1.0 – 0.3.0 | App base, mensageiros, Ctrl+K, loja de módulos, ditado (Electron) | RELEASED | — (antes do framework) |
 | 0.4.0 | Reescrita em Rust (Tauri 2) | RELEASED (só no main) | — |
 | 0.5.0 / 0.5.1 | Contrato de widgets, open source (MIT); correção do instalador | RELEASED | `PLANO-0.5.md` |
-| 0.6.0 | Grade de widgets nova, Kick, visual | IN_PROGRESS | [[PLANNER-0.6.0]] |
+| 0.6.0 | Grade de widgets nova, Kick, visual | RELEASED | [[PLANNER-0.6.0]] |
 
 Status: `BACKLOG` · `PLANNED` · `APPROVED` · `IN_PROGRESS` · `RELEASED` · `CANCELLED`.
 
