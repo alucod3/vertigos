@@ -5,7 +5,7 @@ tags: [projeto/vertigos]
 
 Formato baseado em Keep a Changelog. Mais recente no topo. Versões anteriores à 0.6.0 estão resumidas; o detalhe está nas notas de release no GitHub.
 
-## [Não lançado] — 0.7.0 ([[PLANNER-0.7.0]] aprovado)
+## [0.7.0] — 2026-12-19
 ### Corrigido
 - Twitch volta a tocar dentro do app: a tela passa a ser servida em `https://tauri.localhost` ([[BUG-003-twitch-bloqueada-no-app]]).
 - Focar um widget não reinicia mais o vídeo que está tocando.
