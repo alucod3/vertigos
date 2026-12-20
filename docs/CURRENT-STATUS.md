@@ -6,9 +6,9 @@ tags: [projeto/vertigos]
 
 > Atualizado ao fim de **toda** sessão de trabalho. É o que o próximo agente lê para continuar.
 
-- **Versão atual:** 0.7.1, publicada em 2026-12-19 (tag v0.7.1, main; release Latest com instalador, `.sig` e `latest.json`)
-- **Planner ativo:** VERSIONS/0.8.0/PLANNER-0.8.0.md (APPROVED em 2026-12-19, com as decisões do dono na seção 7)
-- **Fase:** 0.8.0 implementada na branch `v0.8-gravacao-abas`, nada commitado. QA independente reprovou (A1–A3 perda de dados); bloqueantes corrigidos e retestados ([[QA-REPORT-0.8.0]]). Aguarda o dono.
+- **Versão atual:** 0.8.0, publicada em 2026-12-20 (tag v0.8.0, main 332a71a; release Latest com instalador, `.sig` e `latest.json`)
+- **Planner ativo:** nenhum. PLANNER-0.8.0 COMPLETED; o da próxima versão ainda não foi gerado.
+- **Fase:** 0.8.0 publicada. QA independente reprovou (A1–A3); corrigidos e retestados. O dono pediu o release com M2, M5, M6 e B3–B7 pendentes ([[QA-REPORT-0.8.0]]).
 
 ## Feito na última sessão
 - P-01 abas livres (arrastar, teclado, menu, remover qualquer uma com Desfazer), P-02 botão de segurar.
@@ -20,12 +20,12 @@ tags: [projeto/vertigos]
 - Evidência: `npm test` 52 + cargo 24; smoke 21/21; perf 5/5 (pesado 976 MB); testes no app real com OBS falso local (scripts no scratchpad da sessão: rec08, tpl08, tabs08, bug005, opts08).
 
 ## Em andamento
-- Nada. Pendentes do QA para o dono decidir: M2, M5, M6, B3–B7 (seção Reteste do relatório).
+- Nada.
 
 ## Próximo passo
-1. Dono decide os achados pendentes do QA (aceitar como risco ou corrigir antes).
-2. Commit na branch, merge na main e release 0.8.0, cada passo só com aprovação do dono.
-3. Testar com o OBS real do dono (só com ele presente): câmera virtual, medidor e gravação.
+1. Gerar o planner DRAFT da próxima versão (release-planner) com M2, M5, M6, B3–B7 do QA, Handy, P-01a, BUG-001 e BUG-002.
+2. Testar com o OBS real do dono (só com ele presente): câmera virtual, medidor, gravação e mensageiros mudos.
+3. Confirmar a atualização automática real: quem está na 0.7.x deve ver "Versão 0.8.0 pronta".
 
 ## Bloqueios / aguardando o dono
 - A loja foi publicada sem aprovação explícita do visual. Descrever o caso do travamento de vídeo (P-01a).
