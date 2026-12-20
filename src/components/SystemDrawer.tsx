@@ -1,12 +1,13 @@
-import { Check, Monitor, Pencil, Plus, RefreshCw, Save, Trash2, Upload, X } from 'lucide-react'
+import { Check, GripVertical, Monitor, Pencil, Plus, RefreshCw, Save, Trash2, Upload, X } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { api, isDesktop, type CaptureShortcut, type Diagnostics, type DisplayInfo } from '../lib/api.ts'
-import { ACCENTS, activeWorkspace, THEMES } from '../state/model.ts'
+import { ACCENTS, activeWorkspace, TEMPLATES, THEMES } from '../state/model.ts'
 import { useStore } from '../state/store.tsx'
 import { SHORTCUTS } from './shortcuts.ts'
+import { WS_ICONS } from './palette-pages.tsx'
 import { save } from '../lib/data.ts'
 import { accelerator, prettyKey } from '../lib/keys.ts'
-import { Button, IconButton, Kbd, Modal, TextInput } from './ui.tsx'
+import { Button, HoldButton, IconButton, Kbd, Modal, TextInput } from './ui.tsx'
 
 export type SystemTab = 'general' | 'workspaces' | 'layouts' | 'data'
 const TABS: { id: SystemTab; label: string }[] = [
@@ -57,22 +58,6 @@ const Section = ({ title, hint, children }: { title: string; hint?: string; chil
 )
 
 /** Destructive action needs a second click within 4 s. */
-export function ConfirmButton({ onConfirm, children, label, confirmLabel = 'Confirmar?' }: { onConfirm: () => void; children: ReactNode; label: string; confirmLabel?: string }) {
-  const [armed, setArmed] = useState(false)
-  useEffect(() => {
-    if (!armed) return
-    const t = setTimeout(() => setArmed(false), 4000)
-    return () => clearTimeout(t)
-  }, [armed])
-  return armed ? (
-    <Button variant="danger" className="h-7 px-2 text-xs" onClick={() => { setArmed(false); onConfirm() }} onBlur={() => setArmed(false)} autoFocus>
-      {confirmLabel}
-    </Button>
-  ) : (
-    <IconButton size="sm" label={label} onClick={() => setArmed(true)}>{children}</IconButton>
-  )
-}
-
 export function DisplayPicker({ onPicked }: { onPicked?: () => void }) {
   const [displays, setDisplays] = useState<DisplayInfo[]>()
   const [error, setError] = useState<string>()
@@ -202,29 +187,53 @@ function InlineName({ value, onSave, label }: { value: string; onSave: (v: strin
 function Workspaces() {
   const { state, dispatch, undoable } = useStore()
   const [name, setName] = useState('')
+  const [dragId, setDragId] = useState<string>()
   return (
     <>
-      <Section title="Seus workspaces" hint="Cada workspace guarda seus próprios widgets. Os cinco padrão podem ser renomeados, mas não excluídos.">
+      <Section title="Suas abas" hint="Arraste para mudar a ordem. Segure a lixeira para remover uma aba: tarefas, notas e outros dados continuam salvos, e dá para desfazer.">
         <div className="flex flex-col gap-1">
           {state.workspaces.map((w, i) => (
-            <div key={w.id} className="flex h-10 items-center gap-2 rounded-lg border border-line px-3 text-[0.93rem]">
+            <div
+              key={w.id}
+              draggable
+              onDragStart={(e) => { setDragId(w.id); e.dataTransfer.effectAllowed = 'move' }}
+              onDragOver={(e) => { if (dragId) e.preventDefault() }}
+              onDrop={(e) => { e.preventDefault(); if (dragId) dispatch({ type: 'workspace/move', id: dragId, to: i }); setDragId(undefined) }}
+              onDragEnd={() => setDragId(undefined)}
+              className={`flex h-10 cursor-grab items-center gap-2 rounded-lg border px-2 text-[0.93rem] ${dragId === w.id ? 'border-accent opacity-60' : 'border-line'}`}
+            >
+              <GripVertical size={14} className="shrink-0 text-faint" aria-hidden />
               <span className="w-5 text-xs tabular-nums text-faint">{i < 9 ? i + 1 : ''}</span>
               <InlineName value={w.name} label="Nome do workspace" onSave={(v) => dispatch({ type: 'workspace/rename', id: w.id, name: v })} />
               <span className="text-xs text-faint">{w.widgets.filter((x) => !x.hidden).length} widgets</span>
-              {!w.builtin && (
-                <ConfirmButton label={`Excluir ${w.name}`} confirmLabel="Excluir?" onConfirm={() => undoable({ type: 'workspace/delete', id: w.id }, `Workspace "${w.name}" excluído.`)}>
+              {state.workspaces.length > 1 && (
+                <HoldButton label={`Remover a aba ${w.name}`} onConfirm={() => undoable({ type: 'workspace/delete', id: w.id }, `Aba "${w.name}" removida.`)}>
                   <Trash2 size={14} />
-                </ConfirmButton>
+                </HoldButton>
               )}
             </div>
           ))}
         </div>
       </Section>
-      <Section title="Novo workspace">
+      <Section title="Nova aba">
         <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); dispatch({ type: 'workspace/create', name }); setName('') }}>
           <TextInput autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex.: Edição de vídeo" aria-label="Nome do novo workspace" />
           <Button type="submit" variant="primary"><Plus size={14} /> Criar</Button>
         </form>
+        <p className="mb-2 mt-4 text-xs text-faint">Ou comece por um modelo pronto:</p>
+        <div className="grid grid-cols-2 gap-2">
+          {TEMPLATES.map((t) => {
+            const Icon = WS_ICONS[t.icon] ?? WS_ICONS.layout
+            return (
+              <button key={t.id} type="button" title={t.description}
+                className="flex items-start gap-2 rounded-lg border border-line bg-s2 p-2 text-left hover:border-accent/50 hover:bg-s3 focus-visible:outline-2 focus-visible:outline-accent"
+                onClick={() => { dispatch({ type: 'workspace/create', name: name.trim() ? name : '', template: t.id }); setName('') }}>
+                <Icon size={15} className="mt-0.5 shrink-0 text-muted" />
+                <span className="min-w-0"><span className="block text-sm font-medium">{t.name}</span><span className="line-clamp-2 text-xs text-faint">{t.description}</span></span>
+              </button>
+            )
+          })}
+        </div>
       </Section>
     </>
   )
@@ -252,12 +261,12 @@ function Layouts() {
               <div key={l.id} className={`flex flex-col gap-1 rounded-lg border px-3 py-2 ${ws.layoutId === l.id ? 'border-accent/50' : 'border-line'}`}>
                 <div className="flex items-center gap-1 text-[0.93rem]">
                   <InlineName value={l.name} label="Nome do layout" onSave={(v) => dispatch({ type: 'layout/rename', id: l.id, name: v })} />
-                  <ConfirmButton label={`Substituir "${l.name}" pela composição atual de ${ws.name}`} confirmLabel="Substituir?" onConfirm={() => { dispatch({ type: 'layout/overwrite', id: l.id }); toast(`"${l.name}" atualizado.`) }}>
+                  <HoldButton label={`Substituir "${l.name}" pela composição atual de ${ws.name}`} onConfirm={() => { dispatch({ type: 'layout/overwrite', id: l.id }); toast(`"${l.name}" atualizado.`) }}>
                     <Upload size={14} />
-                  </ConfirmButton>
-                  <ConfirmButton label={`Excluir "${l.name}"`} confirmLabel="Excluir?" onConfirm={() => undoable({ type: 'layout/delete', id: l.id }, `Layout "${l.name}" excluído.`)}>
+                  </HoldButton>
+                  <HoldButton label={`Excluir "${l.name}"`} onConfirm={() => undoable({ type: 'layout/delete', id: l.id }, `Layout "${l.name}" excluído.`)}>
                     <Trash2 size={14} />
-                  </ConfirmButton>
+                  </HoldButton>
                   <Button className="ml-1 h-7 px-2.5 text-xs" onClick={() => undoable({ type: 'layout/apply', id: l.id }, `"${l.name}" aplicado em ${ws.name}.`)}>Aplicar</Button>
                 </div>
                 <div className="text-xs text-faint">{l.widgets.length} widgets · atualizado {fmt(l.updatedAt)}{ws.layoutId === l.id ? ' · em uso aqui' : ''}</div>

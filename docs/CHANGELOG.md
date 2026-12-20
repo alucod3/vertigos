@@ -5,6 +5,24 @@ tags: [projeto/vertigos]
 
 Formato baseado em Keep a Changelog. Mais recente no topo. Versões anteriores à 0.6.0 estão resumidas; o detalhe está nas notas de release no GitHub.
 
+## [Não publicado] — 0.8.0
+### Adicionado
+- **Abas livres**: arrastar para reordenar, Alt+Shift+←/→, F2 ou duplo clique renomeia, menu do botão direito (renomear, duplicar, mover, remover). Qualquer aba pode ser removida, inclusive as de fábrica, com Desfazer; só a última fica.
+- **Botão de segurar** para confirmar o que apaga (aba, layout): segurar 0,8 s, também com Enter/Espaço. Substitui o "clique de novo para confirmar".
+- **Teleprompter e roteiros** (widget novo): roteiros com tempo estimado, importar de Notas e do Creative Hub, leitura com contagem 3-2-1, velocidade, tamanho, espelhar, saltar blocos, marcações Boa/Refazer (M/X), janela própria para outro monitor e "Gravar junto no OBS" (Espaço pausa a gravação, Esc para). Cada gravação fica salva no roteiro com o arquivo e as marcações, e vira uma lista de cortes copiável.
+- **Controle do OBS**: confere cena, pasta, espaço livre e microfones antes de gravar (avisa microfone mudo ou ausente e pouco espaço); medidor de áudio com aviso de mudo, estouro e silêncio; pausar/continuar; marcações Boa/Refazer com o arquivo gravado; WhatsApp e Telegram ficam mudos durante a gravação.
+- **Câmera (enquadramento)** (widget novo): imagem do OBS (câmera virtual a 30 quadros/s ou fotos da cena) com guia de terços ou área segura, só para enquadrar: some sozinha ao começar a gravação.
+- **Modelos de aba**: Início, Trabalho, Criação, Gravação, Live, Pesquisa, Mídia, Casa e sistema. Em "Nova aba" (Sistema e Ctrl+K); uma aba vazia sugere o modelo pelo nome e três widgets. Instalações novas começam com Início, Trabalho, Criação, Gravação e Mídia; quem já usa não muda.
+- **Opções essenciais por widget** ([[ADR-002-opcoes-de-widget]]): tamanho da letra em Notas, Tarefas, Feeds, Obsidian, Creative Hub, Caixa de entrada, Revisão, Projetos, Rotinas, Agenda e Chat da live; relógio digital, analógico ou data em destaque, alinhado à esquerda ou centralizado; clima em °C ou °F.
+- Widgets se adaptam ao tamanho que ocupam (relógio cresce com o espaço; clima e sensores mostram detalhes quando cabe).
+- Esqueleto animado enquanto abas e widgets carregam, com "Tentar de novo" se demorar mais que 10 s.
+### Alterado
+- Senha do OBS e token do Home Assistant passam para o Cofre de Credenciais do Windows: saem do banco e dos backups novos (são movidos sozinhos na primeira abertura). Ao restaurar um backup em outro PC é preciso conectar de novo.
+- OBS mantém uma conexão aberta em vez de uma por pedido.
+### Corrigido
+- Widget novo numa aba vazia entrava mais largo e só se ajustava ao trocar de aba ([[BUG-005-widget-novo-entra-largo]]).
+- Achados do QA ([[QA-REPORT-0.8.0]]): a janela própria do teleprompter e o editor não desfazem mais o texto nem as marcações um do outro; sair da aba no meio da leitura salva as marcações e para a gravação; "Usar o modelo" mantém os widgets da aba e tem Desfazer; a câmera desliga a câmera virtual que ligou; Música aparece na aba Mídia da instalação nova.
+
 ## [0.7.1] — 2026-12-19
 ### Corrigido
 - Menu de três pontinhos dos widgets volta a abrir junto do botão; antes ficava atrás de outros widgets ou fora da tela e não dava para remover o widget ([[BUG-004-menu-do-widget-nao-abre]]).

@@ -5,6 +5,7 @@ import { StoreProvider } from './state/store.tsx'
 import { ErrorBoundary } from './components/ErrorBoundary.tsx'
 import { CaptureWindow } from './components/CaptureWindow.tsx'
 import { PlayerWindow } from './components/PlayerWindow.tsx'
+import { PrompterWindow } from './components/PrompterWindow.tsx'
 import './index.css'
 import { api } from './lib/api.ts'
 
@@ -16,10 +17,12 @@ window.addEventListener('unhandledrejection', (e) => { api.diag.log(String(e.rea
 const isCapture = location.hash === '#capture'
 // The pop-out player loads it with #player=<id>.
 const isPlayer = location.hash.startsWith('#player=')
+// The teleprompter window loads it with #prompter=<script id>.
+const isPrompter = location.hash.startsWith('#prompter=')
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    {isPlayer ? <PlayerWindow /> : isCapture ? (
+    {isPrompter ? <ErrorBoundary module="O teleprompter"><PrompterWindow /></ErrorBoundary> : isPlayer ? <PlayerWindow /> : isCapture ? (
       <ErrorBoundary module="A captura rápida">
         <CaptureWindow />
       </ErrorBoundary>

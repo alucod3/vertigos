@@ -29,7 +29,8 @@ const CAPS: Record<Capability, string> = {
   feeds: 'Baixa os feeds (RSS/Atom) dos endereços que você adicionar.',
   sites: 'Acessa os sites que você adicionar para ver se estão no ar e o tempo de resposta.',
   home: 'Conecta ao seu Home Assistant com um token guardado só no app; liga, desliga e ativa cenas.',
-  obs: 'Conecta ao OBS deste PC (ou da rede) pelo servidor WebSocket dele: troca cena, grava e transmite.',
+  obs: 'Conecta ao OBS deste PC (ou da rede) pelo servidor WebSocket dele: troca cena, grava, transmite, mostra a cena e o nível dos microfones; silencia os mensageiros durante a gravação.',
+  prompter: 'Abre o teleprompter numa janela própria do app, que pode ir para outro monitor.',
   vault: 'Lê as notas .md da pasta do cofre que você escolher (só leitura) e as abre no Obsidian.',
   sensors: 'Lê o uso da CPU e da GPU e as temperaturas que o Windows e o driver da placa informam.',
 }

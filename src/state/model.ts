@@ -95,29 +95,44 @@ export function widget(type: WidgetType, over: Partial<WidgetInstance> & { size?
 const builtin = (id: string, name: string, icon: string, widgets: WidgetInstance[]): Workspace =>
   ({ id, name, icon, builtin: true, widgets: arrange(widgets) })
 
+/** Ready-made tabs: each one useful on its own (P-04). Widgets are fresh copies every time. */
+export type TabTemplate = { id: string; name: string; icon: string; description: string; keywords: string; widgets: () => WidgetInstance[] }
+export const TEMPLATES: TabTemplate[] = [
+  { id: 'home', name: 'Início', icon: 'home', description: 'O dia de relance: revisão, captura, tarefas de hoje, agenda e clima.', keywords: 'inicio home dia hoje painel geral',
+    widgets: () => [widget('review', { size: 'md', span: 2 }), widget('capture', { size: 'sm', span: 2 }), widget('tasks', { size: 'lg', span: 1, title: 'Hoje', settings: { filter: 'today' } }), widget('agenda', { size: 'lg', span: 1 }), widget('weather', { size: 'md', span: 1 })] },
+  { id: 'work', name: 'Trabalho', icon: 'briefcase', description: 'Tarefas, projetos, foco, agenda e notas.', keywords: 'trabalho work tarefas projetos escritorio foco',
+    widgets: () => [widget('tasks', { size: 'fill', span: 1 }), widget('projects', { size: 'lg', span: 1 }), widget('timer', { size: 'md', span: 1 }), widget('agenda', { size: 'md', span: 1 }), widget('notes', { size: 'lg', span: 1 })] },
+  { id: 'creative', name: 'Criação', icon: 'sparkles', description: 'Captura de ideias, Creative Hub, quadro branco e feeds de referência.', keywords: 'criacao criativo ideias design conteudo',
+    widgets: () => [widget('capture', { size: 'sm', span: 2 }), widget('creativehub', { size: 'xl', span: 2 }), widget('whiteboard', { size: 'xl', span: 2 }), widget('feeds', { size: 'lg', span: 1 })] },
+  { id: 'recording', name: 'Gravação', icon: 'video', description: 'Teleprompter, Controle do OBS com medidor e marcações, câmera para enquadrar e timer.', keywords: 'gravacao gravar video youtube obs roteiro teleprompter',
+    widgets: () => [widget('teleprompter', { size: 'xl', span: 2 }), widget('obs', { size: 'lg', span: 1 }), widget('camera', { size: 'lg', span: 1 }), widget('timer', { size: 'md', span: 1 })] },
+  { id: 'live', name: 'Live', icon: 'radio', description: 'Câmera, chat da live, Controle do OBS e monitor de sites.', keywords: 'live stream transmissao twitch kick ao vivo',
+    widgets: () => [widget('camera', { size: 'lg', span: 1 }), widget('livechat', { size: 'xl', span: 1 }), widget('obs', { size: 'lg', span: 1 }), widget('sites', { size: 'md', span: 1 })] },
+  { id: 'research', name: 'Pesquisa', icon: 'search', description: 'Feeds, cofre do Obsidian, notas e atalhos.', keywords: 'pesquisa estudo leitura research referencias',
+    widgets: () => [widget('feeds', { size: 'lg', span: 1 }), widget('obsidian', { size: 'lg', span: 1 }), widget('notes', { size: 'fill', span: 1 }), widget('quickaccess', { size: 'md', span: 1 })] },
+  { id: 'media', name: 'Mídia', icon: 'play', description: 'Media Center e música.', keywords: 'midia media musica video filmes',
+    widgets: () => [widget('media', { size: 'fill', span: 2 }), widget('music', { size: 'md', span: 2 })] },
+  { id: 'house', name: 'Casa e sistema', icon: 'cpu', description: 'Casa inteligente, temperatura e uso, sistema e monitor de sites.', keywords: 'casa sistema pc hardware home assistant servidores',
+    widgets: () => [widget('home', { size: 'lg', span: 1 }), widget('sensors', { size: 'md', span: 1 }), widget('system', { size: 'md', span: 1 }), widget('sites', { size: 'md', span: 1 })] },
+]
+export const template = (id: string) => TEMPLATES.find((t) => t.id === id)
+/** The template a tab's name suggests ("Gravação de vídeos" → Gravação), accents and case ignored. */
+export function templateFor(name: string): TabTemplate | undefined {
+  const n = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+  const words = n.split(/[^a-z0-9]+/).filter((w) => w.length > 2)
+  return TEMPLATES.find((t) => words.some((w) => t.keywords.split(' ').some((k) => k.startsWith(w) || w.startsWith(k))))
+}
+const fromTemplate = (id: string): Workspace => { const t = template(id)!; return builtin(t.id, t.name, t.icon, t.widgets()) }
+
 export function defaultState(): AppState {
   return {
     version: STATE_VERSION,
     onboarded: false,
     activeWorkspaceId: 'home',
-    workspaces: [
-      builtin('home', 'Início', 'home', [
-        widget('clock', { size: 'sm', span: 2 }),
-        widget('capture', { size: 'sm', span: 2 }),
-        widget('tasks', { size: 'lg', span: 1, title: 'Hoje', settings: { filter: 'today' } }),
-        widget('quickaccess', { size: 'lg', span: 1 }),
-      ]),
-      builtin('work', 'Trabalho', 'briefcase', [
-        widget('tasks', { size: 'fill', span: 1 }),
-        widget('projects', { size: 'lg', span: 1 }),
-        widget('timer', { size: 'md', span: 1 }),
-      ]),
-      builtin('creative', 'Criação', 'sparkles', [widget('capture', { size: 'sm', span: 2 }), widget('creativehub', { size: 'fill', span: 2 })]),
-      builtin('research', 'Pesquisa', 'search', [widget('quickaccess', { size: 'md', span: 2 }), widget('notes', { size: 'fill', span: 2 })]),
-      builtin('media', 'Mídia', 'play', [widget('media', { size: 'fill', span: 2 })]),
-    ],
+    // New installs (0.8.0+). Existing users keep their tabs.
+    workspaces: ['home', 'work', 'creative', 'recording', 'media'].map(fromTemplate),
     layouts: [],
-    prefs: { accent: ACCENTS[0], scale: 1, reduceMotion: false, fit: true, theme: 'dark', removed: ['whatsapp', 'telegram', 'music', 'dictation'] },
+    prefs: { accent: ACCENTS[0], scale: 1, reduceMotion: false, fit: true, theme: 'dark', removed: ['whatsapp', 'telegram', 'dictation'] },
   }
 }
 
@@ -218,6 +233,10 @@ export function normalizeState(raw: unknown): AppState {
  * Deep copy with a fresh id and no runtime state (settings keys starting with "_", like a running timer),
  * so copies never share widgets or keep counting twice.
  */
+/** A template brings its widgets back from the removed list (they would stay hidden otherwise). */
+const withInstalled = (s: AppState, widgets: WidgetInstance[]): AppState =>
+  ({ ...s, prefs: { ...s.prefs, removed: s.prefs.removed.filter((r) => !widgets.some((w) => w.type === r)) } })
+
 export function cloneWidget(w: WidgetInstance): WidgetInstance {
   const copy = { ...structuredClone(w), id: uid() }
   for (const k of Object.keys(copy.settings)) if (k.startsWith('_')) delete copy.settings[k]
@@ -227,10 +246,14 @@ const cloneWidgets = (list: WidgetInstance[]) => list.map(cloneWidget)
 
 export type Action =
   | { type: 'workspace/activate'; id: string }
-  | { type: 'workspace/create'; name: string; id?: string }
+  | { type: 'workspace/create'; name: string; id?: string; template?: string }
+  /** Fills a tab with a template's widgets (replacing what it has). */
+  | { type: 'workspace/template'; id: string; template: string }
   | { type: 'workspace/rename'; id: string; name: string }
   | { type: 'workspace/icon'; id: string; icon: string }
   | { type: 'workspace/delete'; id: string }
+  | { type: 'workspace/move'; id: string; to: number }
+  | { type: 'workspace/duplicate'; id: string; newId?: string }
   | { type: 'widget/add'; widget: WidgetInstance; workspaceId?: string }
   | { type: 'widget/update'; id: string; patch: Partial<Omit<WidgetInstance, 'id' | 'settings'>> }
   | { type: 'widget/settings'; id: string; patch: Record<string, unknown> }
@@ -319,8 +342,18 @@ export function reduce(s: AppState, a: Action): AppState {
       return s.workspaces.some((w) => w.id === a.id) ? { ...s, activeWorkspaceId: a.id } : s
     case 'workspace/create': {
       const id = a.id ?? uid('ws')
-      const name = a.name.trim() || 'Novo workspace'
-      return { ...s, activeWorkspaceId: id, workspaces: [...s.workspaces, { id, name, icon: 'layout', builtin: false, widgets: [] }] }
+      const t = a.template ? template(a.template) : undefined
+      const name = a.name.trim() || t?.name || 'Nova aba'
+      const widgets = t ? arrange(t.widgets()) : []
+      return withInstalled({ ...s, activeWorkspaceId: id, workspaces: [...s.workspaces, { id, name, icon: t?.icon ?? 'layout', builtin: false, widgets }] }, widgets)
+    }
+    case 'workspace/template': {
+      const t = template(a.template)
+      if (!t || !s.workspaces.some((w) => w.id === a.id)) return s
+      const ws = s.workspaces.find((w) => w.id === a.id)!
+      const fresh = t.widgets()
+      const widgets = arrange([...fresh, ...ws.widgets.map((w) => ({ ...w, y: 10_000 + w.y }))])
+      return withInstalled({ ...s, workspaces: s.workspaces.map((w) => (w.id === a.id ? { ...w, widgets, layoutId: undefined, icon: w.icon === 'layout' ? t.icon : w.icon } : w)) }, fresh)
     }
     case 'workspace/rename':
       return a.name.trim() ? { ...s, workspaces: s.workspaces.map((w) => (w.id === a.id ? { ...w, name: a.name.trim() } : w)) } : s
@@ -328,9 +361,26 @@ export function reduce(s: AppState, a: Action): AppState {
       return { ...s, workspaces: s.workspaces.map((w) => (w.id === a.id ? { ...w, icon: a.icon } : w)) }
     case 'workspace/delete': {
       const target = s.workspaces.find((w) => w.id === a.id)
-      if (!target || target.builtin) return s // built-in workspaces cannot be deleted
+      if (!target || s.workspaces.length === 1) return s // any tab can go, but one always stays
       const workspaces = s.workspaces.filter((w) => w.id !== a.id)
       return { ...s, workspaces, activeWorkspaceId: s.activeWorkspaceId === a.id ? workspaces[0].id : s.activeWorkspaceId }
+    }
+    case 'workspace/move': {
+      const from = s.workspaces.findIndex((w) => w.id === a.id)
+      if (from < 0) return s
+      const to = Math.max(0, Math.min(s.workspaces.length - 1, a.to))
+      if (to === from) return s
+      const workspaces = [...s.workspaces]
+      workspaces.splice(to, 0, ...workspaces.splice(from, 1))
+      return { ...s, workspaces }
+    }
+    case 'workspace/duplicate': {
+      const i = s.workspaces.findIndex((w) => w.id === a.id)
+      if (i < 0) return s
+      const src = s.workspaces[i]
+      const id = a.newId ?? uid('ws')
+      const copy = { ...src, id, name: `${src.name} (cópia)`, builtin: false, layoutId: undefined, widgets: cloneWidgets(src.widgets) }
+      return { ...s, activeWorkspaceId: id, workspaces: [...s.workspaces.slice(0, i + 1), copy, ...s.workspaces.slice(i + 1)] }
     }
     case 'widget/add':
       return mapActive(s, (w) => ({ ...w, widgets: [...w.widgets, { ...a.widget, ...freeSpot(shown(w.widgets), a.widget.w, a.widget.h) }] }), a.workspaceId)

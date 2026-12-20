@@ -103,11 +103,21 @@ Repare: o campo só é limpo depois que `save` resolveu (o banco confirmou a gra
 | `size`, `span` | Tamanho inicial ao adicionar: `size` (`sm`, `md`, `lg`, `xl`, `fill`) vira a altura em linhas; `span` é `1` (meia largura) ou `2` (largura toda). Depois o usuário ajusta na grade. |
 | `multiple` | `true` se pode haver mais de um na tela. Cada instância tem as próprias `settings`. |
 | `toggles` | Opções liga/desliga no menu do widget, gravadas em `settings[key]`. |
+| `choices` | Escolhas de uma opção entre várias no menu do widget (estilo, alinhamento, unidade), gravadas em `settings[key]`; leia com `choice(c, ctx.settings)`. Use `FONT_SCALE` do `sdk.ts` para o tamanho da letra: o app aplica sozinho (zoom de 0,9 a 1,45 no corpo do widget). Poucas e essenciais ([[ADR-002-opcoes-de-widget]]). |
 | `collections` | Coleções compartilhadas que ele lê ou grava: `inbox`, `tasks`, `projects`, `notes`, `shortcuts`, `swipes`, `media`, `routines`. |
 | `capabilities` | Funções do sistema que ele usa (tabela abaixo). |
 | `opens` | Qual coleção a busca global abre neste widget: uma das `collections` ou `'own'`. |
 | `weight` | Custo mostrado na loja, se houver (por exemplo, "processo próprio do WebView2"). |
 | `Component` | Sempre `lazy(() => import('./Widget.tsx'))`: o código só carrega quando o widget está na tela. |
+
+## Tamanho e posição
+
+O corpo de cada widget é um *container* CSS (`container: wf / size`), então o widget se adapta ao espaço que ocupa, não à janela:
+
+- `@container wf (max-height: 7rem) { ... }` e unidades `cqw`/`cqh` no CSS do widget;
+- classes prontas: `wf-if-roomy` (some com altura < 12rem), `wf-if-tall` (< 18rem), `wf-if-wide` (some com largura < 26rem), `wf-if-narrow` (só aparece abaixo de 26rem).
+
+Mostre primeiro o essencial; detalhes entram quando cabe. Enquanto carrega, use `Skeleton` de `ui.tsx` (ou o `DataGate`, que já usa).
 
 ## O `ctx`
 
@@ -145,7 +155,8 @@ As coleções (`Collection`) têm `items` (`undefined` enquanto carrega), `error
 | `feeds` | Baixar feeds RSS/Atom (pelo Rust). |
 | `sites` | Conferir se um endereço http(s) responde e em quanto tempo. |
 | `home` | Home Assistant: estados, ligar/desligar/ativar; o token nunca volta para a tela. |
-| `obs` | OBS pelo obs-websocket 5: cenas, gravação e live (ações em lista fechada). |
+| `obs` | OBS pelo obs-websocket 5: cenas, gravar/pausar/parar, live, câmera virtual (ações em lista fechada), foto da cena, conferência antes de gravar (cena, pasta, espaço livre, microfones), nível dos microfones e silenciar os mensageiros durante a gravação. A senha fica no Cofre de Credenciais do Windows. |
+| `prompter` | Abrir um roteiro do teleprompter numa janela própria (para outro monitor). |
 | `vault` | Ler notas .md de uma pasta escolhida pelo usuário (só leitura, sem pastas ocultas). |
 | `sensors` | Uso e temperatura de CPU e GPU, sem driver. |
 

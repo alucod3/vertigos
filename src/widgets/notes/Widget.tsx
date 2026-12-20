@@ -1,6 +1,6 @@
 import { ArrowLeft, History, Pin, PinOff, Plus, Search, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
-import { Button, IconButton, Modal } from '../../components/ui.tsx'
+import { Button, IconButton, Modal, Skeleton } from '../../components/ui.tsx'
 import { fold, type Note, type NoteVersion } from '../../lib/entities.ts'
 import { ago, DataGate, errMsg, SaveBadge, useAutosave, type Collection, type NativeApi, type WidgetContext, type WidgetProps } from '../sdk.ts'
 
@@ -114,7 +114,7 @@ function HistoryDialog({ history, open, noteId, onClose, onRestore }: { history:
     <Modal open={open} onClose={onClose} label="Versões anteriores da nota" className="mx-auto mt-[8vh] w-[min(36rem,calc(100vw-2rem))]">
       <div className="anim-in flex max-h-[70vh] flex-col rounded-xl border border-line-strong bg-s1 shadow-2xl shadow-black/50">
         <p className="border-b border-line px-4 py-3 font-medium">Versões anteriores</p>
-        {!versions ? <p className="p-4 text-sm text-faint">Carregando…</p> : versions.length === 0 ? (
+        {!versions ? <Skeleton rows={3} /> : versions.length === 0 ? (
           <p className="p-4 text-sm text-faint">Ainda não há versões anteriores. Uma versão é guardada a cada 5 minutos de edição.</p>
         ) : (
           <div className="grid min-h-0 flex-1 grid-cols-[11rem_1fr]">

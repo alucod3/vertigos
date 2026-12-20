@@ -1,6 +1,6 @@
 import { Check, Loader2 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Button } from '../../components/ui.tsx'
+import { Button, Skeleton } from '../../components/ui.tsx'
 import type { Base } from '../../lib/entities.ts'
 import type { Collection } from '../sdk.ts'
 
@@ -12,7 +12,7 @@ export function DataGate({ items, error, retry, children }: { items: unknown[] |
       <Button onClick={retry}>Tentar de novo</Button>
     </div>
   )
-  if (!items) return <div className="flex items-center gap-2 p-4 text-sm text-faint"><Loader2 size={14} className="animate-spin" /> Carregando…</div>
+  if (!items) return <Skeleton onRetry={retry} />
   return <>{children}</>
 }
 

@@ -25,7 +25,9 @@ test('grid: saves from before 0.6 are laid out in order; new widgets take the fi
 })
 
 test('modules and themes: new installs start lean, older saves keep everything, bad values are dropped', () => {
-  assert.deepEqual(defaultState().prefs.removed, ['whatsapp', 'telegram', 'music', 'dictation'])
+  assert.deepEqual(defaultState().prefs.removed, ['whatsapp', 'telegram', 'dictation'])
+  // nothing a new install shows starts hidden
+  for (const w of defaultState().workspaces.flatMap((x) => x.widgets)) assert.ok(!defaultState().prefs.removed.includes(w.type), w.type)
   const old = normalizeState({ ...defaultState(), prefs: { accent: '#7c8cff', scale: 1, reduceMotion: false, fit: true } })
   assert.deepEqual(old.prefs.removed, [])
   assert.equal(old.prefs.theme, 'dark')

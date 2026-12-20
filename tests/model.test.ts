@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { activeWorkspace, defaultState, normalizeState, reduce, widget, type AppState } from '../src/state/model.ts'
+import { activeWorkspace, defaultState, normalizeState, reduce, templateFor, widget, type AppState } from '../src/state/model.ts'
 
 const run = (s: AppState, ...actions: Parameters<typeof reduce>[1][]) => actions.reduce(reduce, s)
 
@@ -9,7 +9,7 @@ test('layouts are independent copies: editing the workspace never changes a save
   const pad = activeWorkspace(s).widgets.find((w) => w.type === 'capture')!
   s = run(s, { type: 'widget/settings', id: pad.id, patch: { text: 'changed' } }, { type: 'widget/remove', id: activeWorkspace(s).widgets[0].id })
   const layout = s.layouts[0]
-  assert.equal(layout.widgets.length, 4)
+  assert.equal(layout.widgets.length, 5)
   assert.equal(layout.widgets.some((w) => w.settings.text === 'changed'), false)
   // and ids never collide between layout and workspace
   const wsIds = new Set(activeWorkspace(s).widgets.map((w) => w.id))
@@ -18,20 +18,68 @@ test('layouts are independent copies: editing the workspace never changes a save
 
 test('applying a layout copies it in, and later edits leave the layout intact', () => {
   let s = run(defaultState(), { type: 'layout/save', name: 'Home', id: 'L1' }, { type: 'workspace/activate', id: 'media' }, { type: 'layout/apply', id: 'L1' })
-  assert.equal(activeWorkspace(s).widgets.length, 4)
+  assert.equal(activeWorkspace(s).widgets.length, 5)
   assert.equal(activeWorkspace(s).layoutId, 'L1')
   s = run(s, { type: 'widget/remove', id: activeWorkspace(s).widgets[0].id })
-  assert.equal(s.layouts[0].widgets.length, 4)
+  assert.equal(s.layouts[0].widgets.length, 5)
 })
 
-test('built-in workspaces cannot be deleted; custom ones can, and active falls back', () => {
+test('any tab can be deleted, built-in too, but the last one stays; active falls back', () => {
   let s = run(defaultState(), { type: 'workspace/delete', id: 'home' })
-  assert.equal(s.workspaces.length, 5)
-  s = run(s, { type: 'workspace/create', name: 'Video', id: 'v' })
-  assert.equal(s.activeWorkspaceId, 'v')
-  s = run(s, { type: 'workspace/delete', id: 'v' })
-  assert.equal(s.workspaces.length, 5)
-  assert.equal(s.activeWorkspaceId, 'home')
+  assert.equal(s.workspaces.length, 4)
+  assert.equal(s.activeWorkspaceId, 'work')
+  s = run(s, { type: 'workspace/create', name: 'Video', id: 'v' }, { type: 'workspace/delete', id: 'v' })
+  assert.equal(s.workspaces.length, 4)
+  for (const w of [...s.workspaces]) s = run(s, { type: 'workspace/delete', id: w.id })
+  assert.equal(s.workspaces.length, 1)
+})
+
+test('tabs move to a new position and duplicate as independent copies', () => {
+  let s = run(defaultState(), { type: 'workspace/move', id: 'media', to: 0 })
+  assert.deepEqual(s.workspaces.map((w) => w.id), ['media', 'home', 'work', 'creative', 'recording'])
+  s = run(s, { type: 'workspace/move', id: 'media', to: 99 })
+  assert.equal(s.workspaces.at(-1)!.id, 'media')
+  s = run(s, { type: 'workspace/duplicate', id: 'home', newId: 'h2' })
+  const [a, b] = [s.workspaces.find((w) => w.id === 'home')!, s.workspaces.find((w) => w.id === 'h2')!]
+  assert.equal(s.workspaces.findIndex((w) => w.id === 'h2'), 1)
+  assert.equal(b.widgets.length, a.widgets.length)
+  assert.ok(b.widgets.every((w) => !a.widgets.some((x) => x.id === w.id)))
+  assert.equal(s.activeWorkspaceId, 'h2')
+})
+
+test('templates: new installs get a Gravação tab; creating from a template fills and installs it', () => {
+  const s0 = defaultState()
+  assert.deepEqual(s0.workspaces.map((w) => w.name), ['Início', 'Trabalho', 'Criação', 'Gravação', 'Mídia'])
+  assert.deepEqual(s0.workspaces.find((w) => w.id === 'recording')!.widgets.map((w) => w.type), ['teleprompter', 'obs', 'camera', 'timer'])
+  let s = run({ ...s0, prefs: { ...s0.prefs, removed: ['music', 'livechat'] } }, { type: 'workspace/create', name: '', id: 'l', template: 'live' })
+  const live = s.workspaces.find((w) => w.id === 'l')!
+  assert.equal(live.name, 'Live')
+  assert.equal(live.icon, 'radio')
+  assert.ok(live.widgets.some((w) => w.type === 'livechat'))
+  assert.deepEqual(s.prefs.removed, ['music'])
+  // widgets never overlap
+  const cells = new Set<string>()
+  for (const w of live.widgets) for (let x = w.x; x < w.x + w.w; x++) for (let y = w.y; y < w.y + w.h; y++) { assert.ok(!cells.has(`${x},${y}`)); cells.add(`${x},${y}`) }
+  s = run(s, { type: 'workspace/create', name: 'Vazia', id: 'v' }, { type: 'workspace/template', id: 'v', template: 'research' })
+  assert.deepEqual(s.workspaces.find((w) => w.id === 'v')!.widgets.map((w) => w.type), ['feeds', 'obsidian', 'notes', 'quickaccess'])
+  assert.equal(s.workspaces.find((w) => w.id === 'v')!.name, 'Vazia')
+})
+
+test('a template keeps the widgets a tab already had, hidden ones included', () => {
+  const hidden = { ...widget('notes'), hidden: true }
+  let s = defaultState()
+  s = { ...s, workspaces: s.workspaces.map((w) => (w.id === 'media' ? { ...w, widgets: [hidden] } : w)) }
+  s = run(s, { type: 'workspace/template', id: 'media', template: 'house' })
+  const ws = s.workspaces.find((w) => w.id === 'media')!
+  assert.ok(ws.widgets.some((w) => w.id === hidden.id && w.hidden))
+  assert.equal(ws.widgets.length, 5)
+})
+
+test('a tab name suggests its template, accents and case ignored', () => {
+  assert.equal(templateFor('Gravação de vídeos')?.id, 'recording')
+  assert.equal(templateFor('LIVE na twitch')?.id, 'live')
+  assert.equal(templateFor('Estudos')?.id, 'research')
+  assert.equal(templateFor('Xyz'), undefined)
 })
 
 test('move, duplicate and hide act on the right widget', () => {

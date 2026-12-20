@@ -38,7 +38,11 @@ type Rec = Record<string, unknown> & { id: string; createdAt: number; updatedAt:
 export type FeedData = { title: string; items: { title: string; link: string; date: number | null; image: string }[] }
 export type SiteCheck = { ok: boolean; status: number | null; ms: number; error?: string }
 export type HomeEntity = { id: string; domain: string; state: string; name: string }
-export type ObsStatus = { scene: string; scenes: string[]; recording: boolean; recordMs: number; streaming: boolean; streamMs: number }
+export type ObsStatus = { scene: string; scenes: string[]; recording: boolean; recordPaused: boolean; recordMs: number; streaming: boolean; streamMs: number; virtualCam: boolean }
+export type ObsAction = 'SetCurrentProgramScene' | 'ToggleRecord' | 'ToggleStream' | 'StartRecord' | 'StopRecord' | 'PauseRecord' | 'ResumeRecord' | 'StartVirtualCam' | 'StopVirtualCam'
+/** Before recording: scene on air, recording folder and its free space, microphones in OBS. */
+export type ObsCheck = { scene: string; dir: string; free: number | null; mics: { name: string; muted: boolean }[] }
+export type ObsLevels = { mics: { name: string; muted: boolean; db: number }[] }
 export type VaultNote = { rel: string; name: string; folder: string; mtime: number; snippet?: string }
 export type Sensors = {
   cpu: number | null; cores: number[]; cpuTemp: number | null; zones: { name: string; temp: number }[]
@@ -160,11 +164,21 @@ export type Bridge = {
   /** OBS through obs-websocket 5; address and password stay in Rust. */
   obs: {
     status(): Promise<ObsStatus>
-    act(action: 'SetCurrentProgramScene' | 'ToggleRecord' | 'ToggleStream', scene?: string): Promise<void>
+    /** StopRecord answers { outputPath }. */
+    act(action: ObsAction, scene?: string): Promise<Record<string, unknown> | null>
+    /** Still of the scene on air (JPEG data URL). */
+    preview(width?: number): Promise<string>
+    check(): Promise<ObsCheck>
+    /** Recent peak of each OBS microphone (dB, 0 = max); reading keeps the meter running for 3 s. */
+    levels(): Promise<ObsLevels>
+    /** Mutes WhatsApp and Telegram while recording. */
+    quiet(on: boolean): Promise<void>
     config(): Promise<{ host: string; port: number; hasPassword: boolean }>
     /** password undefined keeps the saved one; '' clears it. Tests the connection before saving. */
     setConfig(host: string, port: number, password?: string): Promise<void>
   }
+  /** Teleprompter in its own window (another monitor, near the lens). */
+  prompter: { open(id: string): Promise<void> }
   /** Obsidian vault: read-only, never outside the chosen folder. */
   vault: {
     info(): Promise<{ path: string; name: string } | null>
@@ -282,7 +296,8 @@ const browserBridge: Bridge = {
   feeds: { async fetch() { throw new Error(DESKTOP) } },
   sites: { async check() { throw new Error(DESKTOP) } },
   home: { async config() { return { url: null, connected: false } }, async connect() { throw new Error(DESKTOP) }, async disconnect() {}, async states() { return [] }, async call() { throw new Error(DESKTOP) } },
-  obs: { async status() { throw new Error(DESKTOP) }, async act() { throw new Error(DESKTOP) }, async config() { return { host: '127.0.0.1', port: 4455, hasPassword: false } }, async setConfig() { throw new Error(DESKTOP) } },
+  prompter: { async open() { throw new Error(DESKTOP) } },
+  obs: { async status() { throw new Error(DESKTOP) }, async act() { throw new Error(DESKTOP) }, async preview() { throw new Error(DESKTOP) }, async check() { throw new Error(DESKTOP) }, async levels() { throw new Error(DESKTOP) }, async quiet() {}, async config() { return { host: '127.0.0.1', port: 4455, hasPassword: false } }, async setConfig() { throw new Error(DESKTOP) } },
   vault: { async info() { return null }, async pick() { throw new Error(DESKTOP) }, async list() { return [] }, async search() { return [] }, async read() { throw new Error(DESKTOP) }, async open() { throw new Error(DESKTOP) } },
   sensors: { async read() { throw new Error(DESKTOP) } },
   calendar: {

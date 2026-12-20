@@ -1,6 +1,6 @@
 import { lazy } from 'react'
 import { ClipboardCheck } from 'lucide-react'
-import { defineWidget } from '../sdk.ts'
+import { defineWidget, FONT_SCALE } from '../sdk.ts'
 
 export default defineWidget({
   id: 'review', name: 'Revisão do dia', icon: ClipboardCheck,
@@ -8,5 +8,6 @@ export default defineWidget({
   category: 'Produtividade', size: 'lg', span: 2, multiple: false,
   // The inbox step files items as tasks, notes or Creative Hub entries.
   collections: ['tasks', 'inbox', 'notes', 'swipes'], capabilities: ['calendar'],
+  choices: [FONT_SCALE],
   Component: lazy(() => import('./Widget.tsx')),
 })

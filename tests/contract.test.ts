@@ -9,7 +9,7 @@ import { ENTITIES } from '../src/lib/entities.ts'
 import { WIDGET_ID } from '../src/state/model.ts'
 
 // sdk.ts re-exports JSX helpers node can't load; a manifest only needs defineWidget from it.
-const stub = 'data:text/javascript,export const defineWidget = (m) => m'
+const stub = `data:text/javascript,${encodeURIComponent("export const defineWidget = (m) => m; export const FONT_SCALE = { key: 'fontScale', label: 'Tamanho da letra', default: 'm', options: ['s','m','l','xl'].map((value) => ({ value, label: value })) }")}`
 register(`data:text/javascript,${encodeURIComponent(`export async function resolve(s, c, next) {
   return /(^|\\/)sdk\\.ts$/.test(s) ? { url: ${JSON.stringify(stub)}, shortCircuit: true } : next(s, c) }`)}`)
 
@@ -32,6 +32,8 @@ test('every manifest: id = folder, id rule, unique, valid size/span, opens is de
     assert.equal(typeof m.name, 'string')
     assert.equal(typeof m.Component, 'object', `${f}: Component must be lazy()`)
     for (const c of m.collections ?? []) assert.ok(c in ENTITIES, `${f}: unknown collection ${c}`)
+    for (const c of m.choices ?? []) assert.ok(c.options.some((o: { value: string }) => o.value === c.default), `${f}: choice ${c.key} default not in options`)
+    for (const c of m.choices ?? []) assert.ok(c.options.some((o: { value: string }) => o.value === c.default), `${f}: choice ${c.key} default not in options`)
     if (m.opens && m.opens !== 'own') assert.ok(m.collections?.includes(m.opens), `${f}: opens "${m.opens}" not in collections`)
   }
 })

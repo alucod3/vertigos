@@ -4,7 +4,8 @@ import GridLayout, { useContainerWidth, type EventCallback, type Layout, type La
 import { verticalCompactor } from 'react-grid-layout/core'
 import 'react-grid-layout/css/styles.css'
 import { setEditing, useEditing } from '../state/layoutEdit.ts'
-import { COLS, type Workspace } from '../state/model.ts'
+import { COLS, TEMPLATES, templateFor, widget, type Workspace } from '../state/model.ts'
+import { widgetDef } from '../widgets/index.ts'
 import { useStore } from '../state/store.tsx'
 import { nudgeLayout, type Nudge } from './nudge.ts'
 import { WidgetFrame } from './WidgetFrame.tsx'
@@ -106,23 +107,24 @@ export function WorkspaceView({ ws, onAddWidget }: { ws: Workspace; onAddWidget:
         </div>
       )}
       <div ref={scroller} className={`min-h-0 flex-1 ${focused ? 'overflow-hidden' : 'overflow-y-auto'}`} role="tabpanel" aria-label={ws.name}>
-        {visible.length === 0 ? (
-          <div className="flex h-full flex-col items-center justify-center gap-4 p-8 text-center">
-            <div className="grid size-14 place-items-center rounded-2xl border border-line bg-s2 text-faint"><LayoutGrid size={26} /></div>
-            <div>
-              <p className="font-medium">{ws.name} está vazio</p>
-              <p className="mt-1 text-sm text-muted">Adicione widgets ou aplique um layout salvo.</p>
-            </div>
-            <Button variant="primary" onClick={onAddWidget}><Plus size={16} /> Adicionar widget</Button>
-          </div>
-        ) : (
-          // Focus mode enlarges one widget in place (CSS), so nothing remounts: a playing video keeps playing.
+        {/* The grid's box is always mounted: its width is measured once, on mount. Mounting it only after the
+            first widget left it at the 1280 px default, wider than the window, until the tab was reopened (BUG-005).
+            Focus mode enlarges one widget in place (CSS), so nothing remounts: a playing video keeps playing. */}
           <div
             ref={containerRef}
-            className={focused ? 'wf-solo' : canArrange ? 'wf-arranging select-none' : undefined}
+            className={visible.length === 0 ? 'h-full' : focused ? 'wf-solo' : canArrange ? 'wf-arranging select-none' : undefined}
             style={focused ? ({ '--solo-h': `${height - 2 * gap}px`, '--solo-gap': `${gap}px` } as React.CSSProperties) : undefined}
           >
-            {mounted && (
+            {visible.length === 0 ? (
+              <div className="flex h-full flex-col items-center justify-center gap-4 p-8 text-center">
+                <div className="grid size-14 place-items-center rounded-2xl border border-line bg-s2 text-faint"><LayoutGrid size={26} /></div>
+                <div>
+                  <p className="font-medium">{ws.name} está vazia</p>
+                  <p className="mt-1 text-sm text-muted">Comece por um modelo, por um widget sugerido ou monte do seu jeito.</p>
+                </div>
+                <EmptySuggestions ws={ws} onAddWidget={onAddWidget} />
+              </div>
+            ) : mounted && (
               <GridLayout
                 width={width}
                 layout={layout}
@@ -141,7 +143,7 @@ export function WorkspaceView({ ws, onAddWidget }: { ws: Workspace; onAddWidget:
                 {visible.map((w) => <div key={w.id} className={!focused ? undefined : w.id === focused.id ? 'wf-solo-item' : 'wf-solo-hidden'}>{frame(w, w.id === focused?.id)}</div>)}
               </GridLayout>
             )}
-            {!fit && !focused && (
+            {!fit && !focused && visible.length > 0 && (
               <div className="px-3 pb-3">
                 <button
                   onClick={onAddWidget}
@@ -152,8 +154,32 @@ export function WorkspaceView({ ws, onAddWidget }: { ws: Workspace; onAddWidget:
               </div>
             )}
           </div>
-        )}
       </div>
     </>
+  )
+}
+
+/** An empty tab: the template its name suggests (else Início), and three of that template's widgets one click away. */
+function EmptySuggestions({ ws, onAddWidget }: { ws: Workspace; onAddWidget: () => void }) {
+  const { state, dispatch, undoable } = useStore()
+  const t = templateFor(ws.name) ?? TEMPLATES[0]
+  const picks = t.widgets().map((w) => widgetDef(w.type)).filter((d) => !!d).slice(0, 3)
+  return (
+    <div className="flex w-full max-w-sm flex-col gap-2">
+      <Button variant="primary" onClick={() => undoable({ type: 'workspace/template', id: ws.id, template: t.id }, `Modelo ${t.name} aplicado em "${ws.name}".`)} title={t.description}>
+        Usar o modelo {t.name}
+      </Button>
+      <div className="flex flex-wrap justify-center gap-2" aria-label="Widgets sugeridos">
+        {picks.map((d) => (
+          <Button key={d.id} variant="ghost" className="h-8 text-xs" onClick={() => {
+            if (state.prefs.removed.includes(d.id)) dispatch({ type: 'prefs/set', patch: { removed: state.prefs.removed.filter((r) => r !== d.id) } })
+            dispatch({ type: 'widget/add', widget: widget(d.id, { size: d.size, span: d.span }) })
+          }}>
+            <d.icon size={14} /> {d.name}
+          </Button>
+        ))}
+      </div>
+      <Button variant="ghost" onClick={onAddWidget}><Plus size={16} /> Escolher outro widget</Button>
+    </div>
   )
 }

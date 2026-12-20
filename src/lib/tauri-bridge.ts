@@ -83,6 +83,7 @@ export const tauriBridge: Bridge = {
     reload: (service) => call('messenger_reload', { service }),
     onUnread: (fn) => on('messenger:unread', fn),
   },
+  prompter: { open: (id) => call('prompter_open', { id }) },
   feeds: { fetch: (url) => call('feed_fetch', { url }) },
   sites: { check: (url) => call('site_check', { url }) },
   home: {
@@ -91,6 +92,8 @@ export const tauriBridge: Bridge = {
   },
   obs: {
     status: () => call('obs_status'), act: (action, scene) => call('obs_do', { action, scene }),
+    preview: (width) => call('obs_preview', { width }), check: () => call('obs_check'), levels: () => call('obs_levels'),
+    quiet: (on) => call('messenger_quiet', { on }),
     config: () => call('obs_config'), setConfig: (host, port, password) => call('obs_set_config', { host, port, password }),
   },
   vault: {

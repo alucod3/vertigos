@@ -20,7 +20,7 @@ const NATIVE: NativeApi = {
   routines: api.routines,
   capture: { getShortcut: api.capture.getShortcut, show: api.capture.show },
   noteHistory: api.db.history,
-  feeds: api.feeds, sites: api.sites, home: api.home, obs: api.obs, vault: api.vault, sensors: api.sensors,
+  feeds: api.feeds, sites: api.sites, home: api.home, obs: api.obs, prompter: api.prompter, vault: api.vault, sensors: api.sensors,
 }
 
 // One native object per widget type, so effects that depend on ctx.native don't rerun on every app change.

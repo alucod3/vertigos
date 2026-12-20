@@ -1,6 +1,6 @@
 import { CalendarDays, MapPin, RefreshCw, Settings2, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Button, IconButton, TextInput } from '../../components/ui.tsx'
+import { Button, IconButton, Skeleton, TextInput } from '../../components/ui.tsx'
 import { useNow } from '../../lib/useNow.ts'
 import { errMsg, type CalEvent, type CalendarInfo, type NativeApi } from '../sdk.ts'
 
@@ -58,7 +58,7 @@ export function AgendaList({ calendar, isDesktop, days, compact }: { calendar: C
   const now = useNow(60_000)
   if (!isDesktop) return <p className="px-3 pb-2 text-sm text-faint">A agenda funciona no app desktop.</p>
   if (error) return <p className="px-3 pb-2 text-sm text-danger">Agenda: {error}</p>
-  if (!cals || !data) return <p className="px-3 pb-2 text-sm text-faint">Carregando agenda…</p>
+  if (!cals || !data) return <Skeleton rows={3} />
   if (!cals.length) return <p className="px-3 pb-2 text-sm text-faint">Conecte o Google Agenda no widget Agenda para ver seus compromissos aqui.</p>
   const end = new Date(); end.setHours(0, 0, 0, 0)
   const limit = end.getTime() + days * 86400000

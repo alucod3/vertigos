@@ -15,6 +15,7 @@ pub mod home;
 pub mod obs;
 pub mod vault;
 pub mod sensors;
+pub mod secrets;
 
 use db::Db;
 use serde_json::{json, Value};
@@ -28,7 +29,7 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
 pub const DEFAULT_CAPTURE_KEY: &str = "Control+Shift+Space";
 /// Janelas do próprio app: as únicas que chamam comandos (os sites dos mensageiros, nunca).
-pub const APP_WINDOWS: &[&str] = &["main", "capture", "player"];
+pub const APP_WINDOWS: &[&str] = &["main", "capture", "player", "prompter"];
 
 #[derive(Clone, serde::Serialize)]
 pub struct KeyStatus {
@@ -185,6 +186,28 @@ fn create_main(app: &AppHandle) -> tauri::Result<()> {
             _ => {}
         }
     });
+    Ok(())
+}
+
+// ---- Teleprompter em janela própria: pode ir para outro monitor, perto da lente. Abre o roteiro pelo id.
+// async: no Windows, criar janela num comando síncrono trava a thread principal.
+#[tauri::command(async)]
+fn prompter_open(app: AppHandle, id: String) -> Result<(), String> {
+    if id.is_empty() || id.len() > 64 || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+        return Err("Roteiro inválido.".into());
+    }
+    if let Some(w) = app.get_webview_window("prompter") {
+        let _ = w.close();
+    }
+    let w = WebviewWindowBuilder::new(&app, "prompter", WebviewUrl::App(format!("index.html#prompter={id}").into()))
+        .use_https_scheme(true)
+        .title("Teleprompter")
+        .inner_size(900.0, 600.0)
+        .min_inner_size(320.0, 240.0)
+        .background_color(tauri::window::Color(0, 0, 0, 255))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let _ = w.set_focus();
     Ok(())
 }
 
@@ -357,7 +380,8 @@ pub fn run() {
         update::update_ready, update::update_now,
         web::feed_fetch, web::site_check,
         home::home_config, home::home_connect, home::home_disconnect, home::home_states, home::home_call,
-        obs::obs_status, obs::obs_do, obs::obs_config, obs::obs_set_config,
+        obs::obs_status, obs::obs_do, obs::obs_config, obs::obs_set_config, obs::obs_preview, obs::obs_check, obs::obs_levels,
+        messenger::messenger_quiet, prompter_open,
         vault::vault_info, vault::vault_pick, vault::vault_list, vault::vault_search, vault::vault_read, vault::vault_open,
         sensors::sensors_read,
         win_minimize, win_toggle_maximize, win_close,
@@ -418,6 +442,7 @@ pub fn run() {
             if let Some(p) = &db.problem {
                 log_to(&log_file, &format!("banco: {p} → {}", db.recovered.as_deref().unwrap_or("")));
             }
+            secrets::migrate(&db);
             if let Err(e) = db.backup(&db::today()) {
                 log_to(&log_file, &format!("backup diário falhou: {e}"));
             }

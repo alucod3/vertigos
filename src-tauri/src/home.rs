@@ -1,5 +1,5 @@
 // "Casa inteligente": luzes, tomadas, ventiladores, persianas, cenas e scripts do Home Assistant, pela API REST dele.
-// O endereço e o token de acesso ficam no banco local e só o Rust os usa: a tela nunca recebe o token.
+// O endereço fica no banco local e o token no Cofre de Credenciais do Windows; só o Rust os usa: a tela nunca recebe o token.
 use crate::Ctx;
 use serde_json::{json, Value};
 use tauri::State;
@@ -11,7 +11,7 @@ const DOMAINS: &[&str] = &["light", "switch", "fan", "cover", "input_boolean", "
 
 fn config(ctx: &Ctx) -> Option<(String, String)> {
     let v = ctx.db.lock().unwrap().kv_get("home");
-    Some((v["url"].as_str()?.to_string(), v["token"].as_str()?.to_string()))
+    Some((v["url"].as_str()?.to_string(), crate::secrets::get("home")?))
 }
 
 fn base_url(raw: &str) -> R<String> {
@@ -52,12 +52,14 @@ pub async fn home_connect(ctx: State<'_, Ctx>, url: String, token: String) -> R<
         return Err("Cole o token de acesso de longa duração.".into());
     }
     api(&ctx, &base, &token, reqwest::Method::GET, "/api/", None).await?;
-    ctx.db.lock().unwrap().kv_set("home", &json!({ "url": base, "token": token }))?;
+    crate::secrets::set("home", &token)?;
+    ctx.db.lock().unwrap().kv_set("home", &json!({ "url": base }))?;
     Ok(json!({ "url": base, "connected": true }))
 }
 
 #[tauri::command]
 pub fn home_disconnect(ctx: State<'_, Ctx>) -> R<()> {
+    crate::secrets::set("home", "")?;
     ctx.db.lock().unwrap().kv_set("home", &Value::Null)
 }
 

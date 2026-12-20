@@ -151,6 +151,28 @@ fn rest(wv: &tauri::Webview, how: Rest) {
 #[cfg(not(windows))]
 fn rest(_: &tauri::Webview, _: Rest) {}
 
+/// Durante a gravação: silencia (ou devolve) o som do WhatsApp e do Telegram, para nenhum aviso entrar no áudio.
+#[tauri::command]
+pub fn messenger_quiet(app: AppHandle, on: bool) {
+    for s in ["whatsapp", "telegram"] {
+        if let Some(wv) = app.get_webview(&label(s)) {
+            mute(&wv, on);
+        }
+    }
+}
+#[cfg(windows)]
+fn mute(wv: &tauri::Webview, on: bool) {
+    let _ = wv.with_webview(move |p| unsafe {
+        use webview2_com::Microsoft::Web::WebView2::Win32::*;
+        use windows_core::Interface;
+        if let Ok(c) = p.controller().CoreWebView2().and_then(|c| c.cast::<ICoreWebView2_8>()) {
+            let _ = c.SetIsMuted(on);
+        }
+    });
+}
+#[cfg(not(windows))]
+fn mute(_: &tauri::Webview, _: bool) {}
+
 #[tauri::command]
 pub fn messenger_reload(app: AppHandle, service: String) -> R<()> {
     if let Some(w) = app.get_webview(&label(&service)) {

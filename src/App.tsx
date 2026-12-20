@@ -10,8 +10,9 @@ import { useOpenRecord } from './components/widget-context.ts'
 import { CommandPalette, type Command } from './components/CommandPalette.tsx'
 import { Onboarding } from './components/Onboarding.tsx'
 import { SystemDrawer, type SystemTab } from './components/SystemDrawer.tsx'
-import { IconButton, Kbd } from './components/ui.tsx'
+import { IconButton, Kbd, Skeleton } from './components/ui.tsx'
 import { WorkspaceView } from './components/WorkspaceView.tsx'
+import { WorkspaceTabs } from './components/WorkspaceTabs.tsx'
 import { activeWorkspace, THEMES } from './state/model.ts'
 import { useStore } from './state/store.tsx'
 import { installed, widgetFor } from './widgets/index.ts'
@@ -131,7 +132,7 @@ export default function App() {
     })]
   }, [openRecord, toast])
 
-  if (status === 'loading') return <div className="h-full" />
+  if (status === 'loading') return <Skeleton shape="grid" rows={5} className="h-full p-4 pt-24" />
   if (!state.onboarded) return <Shell><Onboarding /></Shell>
 
   const layout = state.layouts.find((l) => l.id === ws.layoutId)
@@ -160,37 +161,7 @@ export default function App() {
         </div>
       </header>
 
-      <nav
-        role="tablist"
-        aria-label="Workspaces"
-        onKeyDown={(e) => {
-          if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
-          e.preventDefault()
-          const i = state.workspaces.findIndex((w) => w.id === ws.id) + (e.key === 'ArrowRight' ? 1 : -1)
-          const n = state.workspaces.length
-          dispatch({ type: 'workspace/activate', id: state.workspaces[(i + n) % n].id })
-          requestAnimationFrame(() => document.querySelector<HTMLElement>('[role=tab][aria-selected=true]')?.focus())
-        }}
-        className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-line px-3 pb-2">
-        {state.workspaces.map((w, i) => {
-          const I = ICONS[w.icon] ?? LayoutGrid
-          const active = w.id === ws.id
-          return (
-            <button
-              key={w.id}
-              role="tab"
-              aria-selected={active}
-              tabIndex={active ? 0 : -1}
-              title={i < 9 ? `${w.name} (Ctrl+${i + 1})` : w.name}
-              onClick={() => dispatch({ type: 'workspace/activate', id: w.id })}
-              className={`flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-3 text-[0.93rem] transition-colors ${active ? 'bg-s3 font-medium text-fg shadow-[inset_0_0_0_1px] shadow-line-strong' : 'text-muted hover:bg-s2 hover:text-fg'}`}
-            >
-              <I size={15} className={active ? 'text-accent' : ''} /> {w.name}
-            </button>
-          )
-        })}
-        <IconButton size="sm" label="Novo workspace" onClick={() => setSystem('workspaces')} className="ml-1"><Plus size={14} /></IconButton>
-      </nav>
+      <WorkspaceTabs onNew={() => setSystem('workspaces')} />
 
       {loadInfo?.problem && banner && (
         <div role="alert" className="flex items-start gap-3 border-b border-line bg-warn-bg px-4 py-2 text-sm">

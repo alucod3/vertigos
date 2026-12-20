@@ -30,6 +30,7 @@ export type NativeApi = {
   sites: Bridge['sites']
   home: Bridge['home']
   obs: Bridge['obs']
+  prompter: Bridge['prompter']
   vault: Bridge['vault']
   sensors: Bridge['sensors']
 }
@@ -95,6 +96,8 @@ export type WidgetManifest<C extends Capability = never> = {
   multiple: boolean
   /** Simple on/off options in the widget menu (stored in settings). */
   toggles?: { key: string; label: string }[]
+  /** A few-valued choice in the widget menu, stored in settings[key] (ADR-002). Keep to about 3 per widget. */
+  choices?: Choice[]
   /** Shared collections it reads or writes. */
   collections?: Entity[]
   /** Native capabilities it uses. */
@@ -106,8 +109,23 @@ export type WidgetManifest<C extends Capability = never> = {
   Component: LazyExoticComponent<ComponentType<WidgetProps<C>>>
 }
 
+export type Choice = { key: string; label: string; options: { value: string; label: string }[]; default: string }
+
+/** Reading size for text widgets; the frame applies it (settings.fontScale). */
+export const FONT_SCALE: Choice = {
+  key: 'fontScale', label: 'Tamanho da letra', default: 'm',
+  options: [{ value: 's', label: 'Pequena' }, { value: 'm', label: 'Média' }, { value: 'l', label: 'Grande' }, { value: 'xl', label: 'Muito grande' }],
+}
+export const FONT_ZOOM: Record<string, number> = { s: 0.9, m: 1, l: 1.2, xl: 1.45 }
+
+/** The value of a choice, falling back to its default when unset or no longer valid. */
+export const choice = (c: Choice, settings: Record<string, unknown>) => {
+  const v = settings[c.key]
+  return typeof v === 'string' && c.options.some((o) => o.value === v) ? v : c.default
+}
+
 export const defineWidget = <C extends Capability = never>(m: WidgetManifest<C>) => m
 
 export { DataGate, SaveBadge, useAutosave, ago, dueLabel, errMsg, type SaveState } from './shared/kit.tsx'
 export { today, uid } from '../lib/data.ts'
-export type { CalEvent, CalendarInfo, CaptureShortcut, FeedData, HomeEntity, MusicState, ObsStatus, RoutineRun, Sensors, SiteCheck, SystemStats, VaultNote, Weather } from '../lib/api.ts'
+export type { CalEvent, CalendarInfo, CaptureShortcut, FeedData, HomeEntity, MusicState, ObsCheck, ObsLevels, ObsStatus, RoutineRun, Sensors, SiteCheck, SystemStats, VaultNote, Weather } from '../lib/api.ts'

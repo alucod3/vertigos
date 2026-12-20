@@ -1,6 +1,6 @@
 import { Plus, RefreshCw, Settings2, Trash2 } from 'lucide-react'
 import { useState } from 'react'
-import { Button, IconButton, TextInput } from '../../components/ui.tsx'
+import { Button, IconButton, Skeleton, TextInput } from '../../components/ui.tsx'
 import { ago, type FeedData, type WidgetProps } from '../sdk.ts'
 import { usePoll } from '../shared/usePoll.ts'
 import { feedUrl, isYouTubeHandle } from './logic.ts'
@@ -27,7 +27,7 @@ export default function FeedsWidget({ ctx }: WidgetProps<'feeds'>) {
         <IconButton size="sm" label="Atualizar" onClick={() => reload()} disabled={busy}><RefreshCw size={13} className={busy ? 'animate-spin' : ''} /></IconButton>
         <IconButton size="sm" label="Gerenciar feeds" onClick={() => setEditing(true)}><Settings2 size={13} /></IconButton>
       </div>
-      {!data && <p className="p-4 text-sm text-faint">Carregando…</p>}
+      {!data && <Skeleton rows={5} />}
       {data && items.length === 0 && <p className="p-4 text-sm text-faint">{failed.length ? `Nenhum feed respondeu: ${failed[0].error}` : 'Nada novo nesses feeds.'}</p>}
       <ul className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
         {items.map((it, i) => (

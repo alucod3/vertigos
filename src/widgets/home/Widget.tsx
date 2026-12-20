@@ -1,6 +1,6 @@
 import { Fan, Lightbulb, LogOut, Play, Pin, PinOff, Power, Search, Sparkles, Blinds, ToggleLeft, type LucideIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { Button, IconButton, TextInput } from '../../components/ui.tsx'
+import { Button, IconButton, Skeleton, TextInput } from '../../components/ui.tsx'
 import { errMsg, type HomeEntity, type WidgetProps } from '../sdk.ts'
 import { usePoll } from '../shared/usePoll.ts'
 
@@ -33,7 +33,7 @@ function Devices({ ctx, url, onLogout }: { ctx: WidgetProps<'home'>['ctx']; url:
   }
   const pin = (id: string) => ctx.setSettings({ pinned: pinned.includes(id) ? pinned.filter((p) => p !== id) : [...pinned, id] })
   if (error && !data) return <div className="p-4 text-sm"><p className="text-danger">{error}</p><Button className="mt-2" variant="ghost" onClick={onLogout}><LogOut size={14} /> Desconectar</Button></div>
-  if (!data) return <p className="p-4 text-sm text-faint">Carregando dispositivos…</p>
+  if (!data) return <Skeleton rows={4} />
   const f = q.trim().toLowerCase()
   const list = data.filter((e) => !f || e.name.toLowerCase().includes(f) || e.id.includes(f))
     .sort((a, b) => Number(pinned.includes(b.id)) - Number(pinned.includes(a.id)))

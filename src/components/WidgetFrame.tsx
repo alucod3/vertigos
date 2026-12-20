@@ -4,10 +4,10 @@ import { setEditing, useEditing } from '../state/layoutEdit.ts'
 import type { WidgetInstance } from '../state/model.ts'
 import { useStore } from '../state/store.tsx'
 import { widgetDef } from '../widgets/index.ts'
-import type { Capability, WidgetManifest } from '../widgets/sdk.ts'
+import { choice, FONT_SCALE, FONT_ZOOM, type Capability, type WidgetManifest } from '../widgets/sdk.ts'
 import { useWidgetContext } from './widget-context.ts'
 import { ErrorBoundary } from './ErrorBoundary.tsx'
-import { IconButton, Menu, type MenuItem } from './ui.tsx'
+import { IconButton, Menu, Skeleton, type MenuItem } from './ui.tsx'
 
 import type { Nudge } from './nudge.ts'
 const WIDTH_LABEL: Record<number, string> = { 1: '¼ da largura', 2: 'Metade', 3: '¾ da largura', 4: 'Largura inteira' }
@@ -49,12 +49,15 @@ export function WidgetFrame({ w, cols, solo, canArrange, liveSize, focused, onTo
       { heading: 'Largura' } as MenuItem,
       ...[1, 2, 3, 4].filter((n) => n <= cols).map((n) => ({ label: WIDTH_LABEL[n], checked: w.w === n, onSelect: () => onNudge({ width: n }) })),
     ] : editing ? [] : [{ label: 'Ajustar layout (mover e redimensionar)', icon: <LockOpen size={14} />, hint: 'Ctrl+Shift+L', onSelect: () => setEditing(true) }]),
+    ...(def?.choices ?? []).flatMap((c): MenuItem[] => [{ heading: c.label }, ...c.options.map((o) => ({ label: o.label, checked: choice(c, w.settings) === o.value, onSelect: () => set({ [c.key]: o.value }) }))]),
     ...(def?.toggles?.length ? [{ heading: 'Opções' }, ...def.toggles.map((t) => ({ label: t.label, checked: w.settings[t.key] === true, onSelect: () => set({ [t.key]: w.settings[t.key] !== true }) }))] : []),
     'separator',
     { label: 'Ocultar', icon: <EyeOff size={14} />, onSelect: () => undoable({ type: 'widget/update', id: w.id, patch: { hidden: true } }, `"${title}" ocultado. Restaure em Adicionar widget.`) },
     { label: 'Remover', icon: <Trash2 size={14} />, danger: true, onSelect: () => undoable({ type: 'widget/remove', id: w.id }, `"${title}" removido.`) },
   ]
 
+  const scale = def?.choices?.find((c) => c.key === FONT_SCALE.key)
+  const zoom = scale ? FONT_ZOOM[choice(scale, w.settings)] : 1
   const Icon = def?.icon ?? Puzzle
   const shown = liveSize ?? { w: w.w, h: w.h }
 
@@ -115,7 +118,8 @@ export function WidgetFrame({ w, cols, solo, canArrange, liveSize, focused, onTo
         <Menu label={`Opções de ${title}`} trigger={<MoreHorizontal size={15} />} items={items} />
       </header>
       {!w.collapsed && (
-        <div className="relative grid min-h-0 flex-1">
+        // wf-body is a size container: widgets pick a compact, normal or wide form from their own space (@container queries, cqw/cqh).
+        <div className="wf-body relative grid min-h-0 flex-1" style={zoom !== 1 ? { zoom } : undefined}>
           {/* While adjusting, the content is not usable: the whole widget is a handle to drag. */}
           {arranging && (
             <div className="wf-handle absolute inset-0 z-[1] grid cursor-grab place-items-center bg-bg/55 backdrop-blur-[1px] active:cursor-grabbing">
@@ -124,7 +128,7 @@ export function WidgetFrame({ w, cols, solo, canArrange, liveSize, focused, onTo
           )}
           {def ? (
             <ErrorBoundary module={title}>
-              <Suspense fallback={<div className="p-4 text-sm text-faint">Carregando…</div>}>
+              <Suspense fallback={<Skeleton rows={Math.min(6, Math.max(1, w.h - 2))} />}>
                 <WidgetBody def={def} w={w} />
               </Suspense>
             </ErrorBoundary>

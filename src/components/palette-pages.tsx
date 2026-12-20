@@ -1,6 +1,6 @@
-import { Package, Briefcase, Check, CheckSquare, Eye, FileText, Home, Inbox, LayoutGrid, Layers, Palette, Pencil, Play, Plus, Search, Sparkles, Trash2, type LucideIcon } from 'lucide-react'
+import { Cpu, Radio, Video, Package, Briefcase, Check, CheckSquare, Eye, FileText, Home, Inbox, LayoutGrid, Layers, Palette, Pencil, Play, Plus, Search, Sparkles, Trash2, type LucideIcon } from 'lucide-react'
 import { save, today } from '../lib/data.ts'
-import { activeWorkspace, widget, type AppState } from '../state/model.ts'
+import { activeWorkspace, TEMPLATES, widget, type AppState } from '../state/model.ts'
 import type { useStore } from '../state/store.tsx'
 import { installed, WIDGETS } from '../widgets/index.ts'
 import { errMsg } from '../widgets/sdk.ts'
@@ -8,8 +8,8 @@ import { revealWidget } from './AddWidgetDialog.tsx'
 import { setStoreOpen } from './ModuleStore.tsx'
 import type { Command, Page } from './CommandPalette.tsx'
 
-export const WS_ICONS: Record<string, LucideIcon> = { home: Home, briefcase: Briefcase, sparkles: Sparkles, search: Search, play: Play, layout: LayoutGrid }
-const ICON_NAMES: Record<string, string> = { home: 'Casa', briefcase: 'Trabalho', sparkles: 'Criação', search: 'Pesquisa', play: 'Mídia', layout: 'Grade' }
+export const WS_ICONS: Record<string, LucideIcon> = { home: Home, briefcase: Briefcase, sparkles: Sparkles, search: Search, play: Play, video: Video, radio: Radio, cpu: Cpu, layout: LayoutGrid }
+const ICON_NAMES: Record<string, string> = { home: 'Casa', briefcase: 'Trabalho', sparkles: 'Criação', search: 'Pesquisa', play: 'Mídia', video: 'Gravação', radio: 'Live', cpu: 'Sistema', layout: 'Grade' }
 
 type Store = ReturnType<typeof useStore>
 /** Pages read the state through get(), so a page that stays open (adding several widgets) always shows the latest. */
@@ -47,10 +47,24 @@ export function widgetsPage({ get, dispatch }: Ctx, wsName = activeWorkspace(get
 
 export function newWorkspacePage(ctx: Ctx): Page {
   return {
-    title: 'Novo workspace',
+    title: 'Nova aba',
+    commands: () => [
+      { id: 'ws-blank', group: 'Nova aba', label: 'Aba vazia…', keywords: 'vazia nome blank', icon: <LayoutGrid size={15} />, page: () => blankWorkspacePage(ctx) },
+      ...TEMPLATES.map((t) => {
+        const Icon = WS_ICONS[t.icon] ?? LayoutGrid
+        return { id: `ws-t-${t.id}`, group: 'Modelos', label: t.name, hint: t.description.split(/[.:]/)[0].slice(0, 48), keywords: `modelo template ${t.keywords}`, icon: <Icon size={15} />,
+          run: () => { ctx.dispatch({ type: 'workspace/create', name: '', template: t.id }) } }
+      }),
+    ],
+  }
+}
+
+function blankWorkspacePage(ctx: Ctx): Page {
+  return {
+    title: 'Aba vazia',
     prompt: {
-      placeholder: 'Nome do workspace (ex.: Estudos, Cliente X)',
-      action: (t) => `Criar workspace ${quote(t)} e escolher widgets`,
+      placeholder: 'Nome da aba (ex.: Estudos, Cliente X)',
+      action: (t) => `Criar a aba ${quote(t)} e escolher widgets`,
       submit: (t) => { ctx.dispatch({ type: 'workspace/create', name: t }); return widgetsPage(ctx, t) },
     },
   }
@@ -93,14 +107,10 @@ function workspacePage(ctx: Ctx): Page {
           id: `ws-lay-${l.id}`, group: 'Layouts', label: `Aplicar "${l.name}"`, icon: <Layers size={15} />, hint: `${l.widgets.length} widgets`,
           run: () => undoable({ type: 'layout/apply', id: l.id }, `"${l.name}" aplicado em ${ws.name}.`),
         })),
-        ...(ws.builtin ? [] : [{
-          id: 'ws-delete', group: 'Excluir', label: 'Excluir workspace…', icon: <Trash2 size={15} className="text-danger" />, page: (): Page => ({
-            title: 'Excluir',
-            commands: () => [
-              { id: 'del-no', group: `Excluir "${ws.name}" e seus ${ws.widgets.length} widgets?`, label: 'Cancelar', icon: <Check size={15} />, run: () => {} },
-              { id: 'del-yes', group: `Excluir "${ws.name}" e seus ${ws.widgets.length} widgets?`, label: `Sim, excluir "${ws.name}"`, hint: 'tarefas e notas continuam salvas', icon: <Trash2 size={15} className="text-danger" />, run: () => undoable({ type: 'workspace/delete', id: ws.id }, `Workspace "${ws.name}" excluído.`) },
-            ],
-          }),
+        // Undo is offered right away, so no extra confirmation step.
+        ...(s.workspaces.length < 2 ? [] : [{
+          id: 'ws-delete', group: 'Aba', label: `Remover a aba "${ws.name}"`, hint: 'dá para desfazer; tarefas e notas continuam salvas', icon: <Trash2 size={15} className="text-danger" />,
+          run: () => undoable({ type: 'workspace/delete', id: ws.id }, `Aba "${ws.name}" removida.`),
         }]),
       ]
     },
@@ -126,7 +136,7 @@ export function quickCommands(ctx: Ctx): Command[] {
   return [
     { id: 'q-widget', group: g, label: 'Adicionar widget…', keywords: 'add novo widget bento modulo', icon: <Plus size={15} />, hint: 'Ctrl+Shift+A', page: () => widgetsPage(ctx) },
     { id: 'q-mod', group: g, label: 'Loja de módulos', keywords: 'modulo plugin extensao instalar remover desinstalar loja store leve memoria', icon: <Package size={15} />, run: () => setStoreOpen(true) },
-    { id: 'q-ws', group: g, label: 'Novo workspace…', keywords: 'new create criar aba tab', icon: <LayoutGrid size={15} />, page: () => newWorkspacePage(ctx) },
+    { id: 'q-ws', group: g, label: 'Nova aba…', keywords: 'new create criar aba tab workspace modelo template', icon: <LayoutGrid size={15} />, page: () => newWorkspacePage(ctx) },
     { id: 'q-this', group: g, label: `Organizar ${activeWorkspace(ctx.get()).name}…`, keywords: 'workspace renomear rename icone layout excluir delete ocultos', icon: <Pencil size={15} />, page: () => workspacePage(ctx) },
     { id: 'q-task', group: g, label: 'Nova tarefa…', keywords: 'task todo criar', icon: <CheckSquare size={15} />, page: () => promptMake(ctx, 'tasks', 'Nova tarefa', 'O que precisa ser feito? (vai para hoje)', 'Criar tarefa para hoje:') },
     { id: 'q-note', group: g, label: 'Nova nota…', keywords: 'note criar', icon: <FileText size={15} />, page: () => promptMake(ctx, 'notes', 'Nova nota', 'Título da nota', 'Criar nota:') },
@@ -140,7 +150,7 @@ export function createFrom(ctx: Ctx, text: string): Command[] {
     { id: 'c-inbox', group: g, label: 'Enviar para a Caixa de entrada', icon: <Inbox size={15} />, run: () => { make(ctx, 'inbox', text) } },
     { id: 'c-task', group: g, label: 'Criar tarefa para hoje', icon: <CheckSquare size={15} />, run: () => { make(ctx, 'tasks', text) } },
     { id: 'c-note', group: g, label: 'Criar nota', icon: <FileText size={15} />, run: () => { make(ctx, 'notes', text) } },
-    { id: 'c-ws', group: g, label: 'Criar workspace com esse nome', icon: <LayoutGrid size={15} />, page: () => { ctx.dispatch({ type: 'workspace/create', name: text }); return widgetsPage(ctx, text) } },
+    { id: 'c-ws', group: g, label: 'Criar aba com esse nome', icon: <LayoutGrid size={15} />, page: () => { ctx.dispatch({ type: 'workspace/create', name: text }); return widgetsPage(ctx, text) } },
   ]
 }
 

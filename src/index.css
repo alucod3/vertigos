@@ -95,6 +95,10 @@ input, textarea, [contenteditable] { user-select: text; }
 .wf-resize-se::after { right: 5px; }
 .wf-resize-sw::after { left: 5px; }
 
+/* Skeleton: grey blocks in the shape of what is loading, with a soft sweep (off with reduced motion). */
+@keyframes skel { from { background-position: 150% 0; } to { background-position: -50% 0; } }
+.skel { border-radius: 0.5rem; background: linear-gradient(90deg, var(--color-s3) 0%, color-mix(in oklab, var(--color-s3), white 6%) 50%, var(--color-s3) 100%); background-size: 200% 100%; animation: skel 1.4s ease-in-out infinite; }
+
 @keyframes in-up { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 .anim-in { animation: in-up 140ms ease-out; }
 
@@ -102,3 +106,24 @@ input, textarea, [contenteditable] { user-select: text; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* Each widget body is a size container, so a widget can adapt to the space it was given (P-05). */
+.wf-body { container: wf / size; }
+
+/* Clock: fills its space. Short and wide → one line; narrow → the side text of the analog clock goes away. */
+.clock-big { font-size: clamp(1.75rem, min(19cqw, 52cqh), 10rem); }
+.clock-small { font-size: clamp(0.8rem, min(3.4cqw, 9cqh), 1.4rem); }
+.clock-face { height: min(100cqh - 1.5rem, 100cqw - 1.5rem); }
+@container wf (height < 7rem) {
+  .clock:not(.clock-analog) { flex-direction: row; align-items: baseline; gap: 0.75rem; flex-wrap: wrap; align-content: center; }
+  .clock .clock-big { font-size: clamp(1.5rem, 60cqh, 3rem); }
+  .clock .mt-2 { margin-top: 0; }
+}
+@container wf (width < 20rem) { .clock-side { display: none; } }
+@container wf (width >= 20rem) { .clock-face { height: min(100cqh - 1.5rem, 55cqw); } }
+
+/* Size helpers for widgets (P-05): parts that only show when the widget has room for them. */
+@container wf (height < 12rem) { .wf-if-roomy { display: none !important; } }
+@container wf (height < 18rem) { .wf-if-tall { display: none !important; } }
+@container wf (width < 26rem) { .wf-if-wide { display: none !important; } }
+@container wf (width >= 26rem) { .wf-if-narrow { display: none !important; } }

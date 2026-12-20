@@ -1,8 +1,9 @@
 import { Cloud, CloudDrizzle, CloudFog, CloudLightning, CloudRain, CloudSnow, CloudSun, Droplets, MapPin, Moon, Sun, Wind, type LucideIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { Button, IconButton, TextInput } from '../../components/ui.tsx'
-import { errMsg, type NativeApi, type Weather, type WidgetProps } from '../sdk.ts'
+import { Button, IconButton, Skeleton, TextInput } from '../../components/ui.tsx'
+import { choice, errMsg, type NativeApi, type Weather, type WidgetProps } from '../sdk.ts'
 import { rainSoon } from './logic.ts'
+import { UNIT } from './manifest.ts'
 
 type Place = { name: string; region: string; lat: number; lon: number }
 
@@ -36,9 +37,11 @@ export default function WeatherWidget({ ctx }: WidgetProps<'info'>) {
   if (!isDesktop) return <p className="p-4 text-sm text-faint">O clima funciona no app desktop.</p>
   if (!place || picking) return <PlacePicker api={api} onPick={(p) => { set({ place: p }); setPicking(false); setData(undefined) }} onCancel={place ? () => setPicking(false) : undefined} />
   if (error) return <div className="p-4 text-sm"><p className="text-danger">Clima indisponível: {error}</p><Button className="mt-2 h-7 px-2 text-xs" onClick={() => setPicking(true)}>Trocar cidade</Button></div>
-  if (!data) return <p className="p-4 text-sm text-faint">Carregando clima de {place.name}…</p>
+  if (!data) return <Skeleton shape="figure" />
 
   const c = data.current
+  const f = choice(UNIT, ctx.settings) === 'f'
+  const deg = (v: number) => `${Math.round(f ? v * 9 / 5 + 32 : v)}°`
   const [label, Icon] = sky(c.weather_code, c.is_day === 1)
   return (
     <div className="flex h-full flex-col gap-3 px-4 py-3">
@@ -49,16 +52,16 @@ export default function WeatherWidget({ ctx }: WidgetProps<'info'>) {
       <div className="flex items-center gap-4">
         <Icon size={44} strokeWidth={1.5} className="text-accent" />
         <div>
-          <p className="text-[2.6rem] font-semibold leading-none tabular-nums">{Math.round(c.temperature_2m)}°</p>
-          <p className="mt-1 text-sm text-muted">{label} · sensação {Math.round(c.apparent_temperature)}°</p>
+          <p className="text-[2.6rem] font-semibold leading-none tabular-nums">{deg(c.temperature_2m)}</p>
+          <p className="mt-1 text-sm text-muted">{label} · sensação {deg(c.apparent_temperature)}</p>
         </div>
       </div>
-      <div className="flex gap-4 text-xs text-muted">
+      <div className="wf-if-roomy flex gap-4 text-xs text-muted">
         <span className="flex items-center gap-1"><Droplets size={12} /> {c.relative_humidity_2m}%</span>
         <span className="flex items-center gap-1"><Wind size={12} /> {Math.round(c.wind_speed_10m)} km/h</span>
       </div>
-      {rainSoon(data) && <p className="flex items-center gap-1 text-xs text-sky-400"><Droplets size={12} /> {rainSoon(data)}</p>}
-      <div className="mt-auto grid grid-cols-4 gap-1 border-t border-line pt-2">
+      {rainSoon(data) && <p className="wf-if-roomy flex items-center gap-1 text-xs text-sky-400"><Droplets size={12} /> {rainSoon(data)}</p>}
+      <div className="wf-if-roomy mt-auto grid grid-cols-4 gap-1 border-t border-line pt-2">
         {data.daily.time.map((day, i) => {
           const [l, DIcon] = sky(data.daily.weather_code[i])
           const rain = data.daily.precipitation_probability_max[i]
@@ -66,7 +69,7 @@ export default function WeatherWidget({ ctx }: WidgetProps<'info'>) {
             <div key={day} className="flex flex-col items-center gap-0.5 text-xs" title={l}>
               <span className="text-faint first-letter:uppercase">{i === 0 ? 'Hoje' : new Date(day + 'T12:00').toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '')}</span>
               <DIcon size={16} className="text-muted" />
-              <span className="tabular-nums">{Math.round(data.daily.temperature_2m_max[i])}° <span className="text-faint">{Math.round(data.daily.temperature_2m_min[i])}°</span></span>
+              <span className="tabular-nums">{deg(data.daily.temperature_2m_max[i])} <span className="text-faint">{deg(data.daily.temperature_2m_min[i])}</span></span>
               {rain != null && rain > 0 && <span className="text-[0.7rem] text-sky-400">{rain}%</span>}
             </div>
           )

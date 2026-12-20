@@ -17,10 +17,10 @@ export default function SensorsWidget({ ctx }: WidgetProps<'sensors'>) {
           <h3 className="text-xs font-medium uppercase tracking-wide text-faint">CPU</h3>
           <span className="tabular-nums">{s.cpu === null ? '—' : `${Math.round(s.cpu)}%`}</span>
         </div>
-        <div className="mt-1.5 flex h-8 items-end gap-px" aria-hidden>
+        <div className="wf-if-roomy mt-1.5 flex h-8 items-end gap-px" aria-hidden>
           {s.cores.map((c, i) => <div key={i} className="flex-1 rounded-sm bg-accent/70" style={{ height: `${Math.max(4, c)}%` }} title={`Núcleo ${i + 1}: ${Math.round(c)}%`} />)}
         </div>
-        <p className="mt-1.5 text-xs text-muted">
+        <p className="wf-if-roomy mt-1.5 text-xs text-muted">
           Temperatura do sensor da placa: {s.cpuTemp === null
             ? <span className="text-faint">o Windows não informa neste PC (a da CPU precisaria de driver)</span>
             : <span className={`tabular-nums ${heat(s.cpuTemp)}`}>{s.cpuTemp.toFixed(0)} °C <span className="text-faint">(zona térmica ACPI; pode não ser a CPU)</span></span>}

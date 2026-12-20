@@ -138,6 +138,72 @@ export function Menu({ trigger, items, label }: { trigger: ReactNode; items: Men
   )
 }
 
+/**
+ * Press and hold to confirm (about 0.8 s): a bar fills inside the button; letting go early cancels.
+ * Keyboard: hold Enter or Space. For actions with no easy way back (removing a tab, a saved layout).
+ */
+export function HoldButton({ onConfirm, label, children, ms = 800, className = '' }: { onConfirm: () => void; label: string; children: ReactNode; ms?: number; className?: string }) {
+  const [holding, setHolding] = useState(false)
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const start = () => {
+    if (timer.current) return
+    setHolding(true)
+    timer.current = setTimeout(() => { timer.current = undefined; setHolding(false); onConfirm() }, ms)
+  }
+  const stop = () => { clearTimeout(timer.current); timer.current = undefined; setHolding(false) }
+  const pressed = useRef(false)
+  useEffect(() => () => clearTimeout(timer.current), [])
+  return (
+    <button
+      type="button"
+      aria-label={`${label} (segure para confirmar)`}
+      title={`Segure para ${label.charAt(0).toLowerCase()}${label.slice(1)}`}
+      onPointerDown={(e) => { pressed.current = true; if (e.button === 0) start() }}
+      onPointerUp={stop} onPointerLeave={stop} onPointerCancel={stop}
+      onKeyDown={(e) => { pressed.current = true; if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) { e.preventDefault(); start() } }}
+      onKeyUp={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); stop() } }}
+      onClick={() => { if (!pressed.current) onConfirm(); pressed.current = false }}
+      onBlur={stop}
+      onContextMenu={(e) => e.preventDefault()}
+      className={`relative inline-flex h-7 select-none items-center justify-center gap-1.5 overflow-hidden rounded-md px-2 text-xs text-danger transition-colors hover:bg-danger/15 ${className}`}
+    >
+      <span aria-hidden className="absolute inset-y-0 left-0 bg-danger/30" style={{ width: holding ? '100%' : '0%', transition: holding ? `width ${ms}ms linear` : 'width 150ms ease-out' }} />
+      <span className="relative inline-flex items-center gap-1.5">{children}</span>
+    </button>
+  )
+}
+
+/**
+ * Loading placeholder in the shape of the content: a list of rows (default), a big figure, or widget cards.
+ * After 10 s it says it is slow and, when given onRetry, offers to try again.
+ */
+export function Skeleton({ shape = 'list', rows = 4, onRetry, className = '' }: { shape?: 'list' | 'figure' | 'grid'; rows?: number; onRetry?: () => void; className?: string }) {
+  const [slow, setSlow] = useState(false)
+  useEffect(() => { const t = setTimeout(() => setSlow(true), 10_000); return () => clearTimeout(t) }, [])
+  return (
+    <div role="status" aria-label="Carregando" className={`flex flex-col gap-2.5 p-3 ${className}`}>
+      {shape === 'figure' && (<><div className="skel h-12 w-2/5" /><div className="skel h-3 w-3/5" /></>)}
+      {shape === 'list' && Array.from({ length: rows }, (_, i) => (
+        <div key={i} className="flex items-center gap-2.5">
+          <div className="skel size-4 shrink-0 rounded" />
+          <div className="skel h-3" style={{ width: `${85 - ((i * 23) % 40)}%` }} />
+        </div>
+      ))}
+      {shape === 'grid' && (
+        <div className="grid flex-1 grid-cols-2 gap-3">
+          {Array.from({ length: rows }, (_, i) => <div key={i} className={`skel rounded-2xl ${i === 0 ? 'col-span-2 h-40' : 'h-64'}`} />)}
+        </div>
+      )}
+      {slow && (
+        <p className="flex items-center gap-2 pt-1 text-xs text-faint">
+          Está demorando mais que o normal.
+          {onRetry && <button type="button" onClick={onRetry} className="text-accent underline-offset-2 hover:underline">Tentar de novo</button>}
+        </p>
+      )}
+    </div>
+  )
+}
+
 /** Modal built on <dialog>: focus trap, Esc and inert background come from the browser. */
 export function Modal({ open, onClose, children, className = '', label }: { open: boolean; onClose: () => void; children: ReactNode; className?: string; label: string }) {
   const ref = useRef<HTMLDialogElement>(null)

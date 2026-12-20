@@ -1,6 +1,6 @@
 import { lazy } from 'react'
 import { Gem } from 'lucide-react'
-import { defineWidget } from '../sdk.ts'
+import { defineWidget, FONT_SCALE } from '../sdk.ts'
 
 export default defineWidget({
   id: 'obsidian', name: 'Cofre do Obsidian', icon: Gem,
@@ -8,5 +8,6 @@ export default defineWidget({
   weight: 'Leve: lê a pasta só quando você abre ou busca.',
   category: 'Produtividade', size: 'lg', span: 1, multiple: false,
   capabilities: ['vault'],
+  choices: [FONT_SCALE],
   Component: lazy(() => import('./Widget.tsx')),
 })
