@@ -263,6 +263,21 @@ await check('R1 routine reports each failed step and switches workspace', async 
   assert.match(res.results[2].error, /completo/)
   assert.equal(res.workspaceId, 'work')
 })
+// M: widget menus. Grid items are moved with CSS transforms; a menu drawn inside one landed far from its button (BUG-004).
+await check('M1 every widget menu opens next to its button, inside the window', async () => {
+  const n = await app.evaluate(`document.querySelectorAll('button[aria-label^="Opções de"]').length`)
+  assert.ok(n >= 2, `only ${n} widgets on screen`)
+  for (let k = 0; k < n; k++) {
+    const r = await app.evaluate(`(async () => {
+      const b = document.querySelectorAll('button[aria-label^="Opções de"]')[${k}]
+      b.scrollIntoView({ block: 'center' }); b.click(); await new Promise((r) => setTimeout(r, 200))
+      const m = document.querySelector('[role=menu]'), br = b.getBoundingClientRect(), mr = m?.getBoundingClientRect()
+      document.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); await new Promise((r) => setTimeout(r, 100))
+      return mr ? { label: b.getAttribute('aria-label'), gap: Math.round(Math.min(Math.abs(mr.top - br.bottom), Math.abs(br.top - mr.bottom))), inside: mr.top >= 0 && mr.bottom <= innerHeight } : null
+    })()`)
+    assert.ok(r && r.gap <= 8 && r.inside, JSON.stringify(r))
+  }
+})
 await check('R2 routine hotkeys register; one clashing with the capture key is reported', async () => {
   const ok = await app.evaluate(V('db_upsert', { entity: 'routines', rec: { name: 'Atalho', hotkey: 'Control+Alt+Shift+F9' } }))
   const cap = (await app.evaluate(V('capture_get_shortcut'))).accelerator

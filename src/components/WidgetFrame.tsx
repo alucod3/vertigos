@@ -107,6 +107,11 @@ export function WidgetFrame({ w, cols, solo, canArrange, liveSize, focused, onTo
         >
           <ChevronDown size={15} className={`transition-transform ${w.collapsed ? '-rotate-90' : ''}`} />
         </IconButton>}
+        {editing && !solo && (
+          <IconButton size="sm" data-edit-remove label={`Remover ${title}`} className="text-danger hover:bg-danger/15 hover:text-danger" onClick={() => undoable({ type: 'widget/remove', id: w.id }, `"${title}" removido.`)}>
+            <Trash2 size={14} />
+          </IconButton>
+        )}
         <Menu label={`Opções de ${title}`} trigger={<MoreHorizontal size={15} />} items={items} />
       </header>
       {!w.collapsed && (

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 
 type BtnProps = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'ghost' | 'subtle' | 'danger' }
 
@@ -46,6 +47,7 @@ export function Menu({ trigger, items, label }: { trigger: ReactNode; items: Men
   const [pos, setPos] = useState<React.CSSProperties>({})
   const root = useRef<HTMLDivElement>(null)
   const btn = useRef<HTMLButtonElement>(null)
+  const menu = useRef<HTMLDivElement>(null)
 
   const toggle = () => {
     if (!open) {
@@ -62,14 +64,11 @@ export function Menu({ trigger, items, label }: { trigger: ReactNode; items: Men
 
   useEffect(() => {
     if (!open) return
-    const first = root.current?.querySelector<HTMLElement>('[role^=menuitem]:not([disabled])')
+    const first = menu.current?.querySelector<HTMLElement>('[role^=menuitem]:not([disabled])')
     first?.focus()
-    const onDown = (e: MouseEvent) => {
-      if (!root.current?.contains(e.target as Node)) setOpen(false)
-    }
-    const onScroll = (e: Event) => {
-      if (!root.current?.contains(e.target as Node)) setOpen(false)
-    }
+    const inside = (n: EventTarget | null) => root.current?.contains(n as Node) || menu.current?.contains(n as Node)
+    const onDown = (e: MouseEvent) => { if (!inside(e.target)) setOpen(false) }
+    const onScroll = (e: Event) => { if (!inside(e.target)) setOpen(false) }
     const onResize = () => setOpen(false)
     document.addEventListener('mousedown', onDown)
     document.addEventListener('scroll', onScroll, true)
@@ -87,7 +86,7 @@ export function Menu({ trigger, items, label }: { trigger: ReactNode; items: Men
   }
 
   const onKey = (e: React.KeyboardEvent) => {
-    const els = [...(root.current?.querySelectorAll<HTMLElement>('[role^=menuitem]:not([disabled])') ?? [])]
+    const els = [...(menu.current?.querySelectorAll<HTMLElement>('[role^=menuitem]:not([disabled])') ?? [])]
     const i = els.indexOf(document.activeElement as HTMLElement)
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close() }
     else if (e.key === 'ArrowDown') { e.preventDefault(); els[(i + 1) % els.length]?.focus() }
@@ -108,8 +107,10 @@ export function Menu({ trigger, items, label }: { trigger: ReactNode; items: Men
       >
         {trigger}
       </button>
-      {open && (
-        <div role="menu" aria-label={label} style={pos} className="anim-in fixed z-40 min-w-56 overflow-y-auto whitespace-nowrap rounded-xl border border-line-strong bg-s2/95 p-1 shadow-2xl shadow-black/50 backdrop-blur">
+      {/* In a portal: a widget on the grid is positioned with a CSS transform, which would make
+          position:fixed relative to the widget instead of the window (menu drawn far below the button). */}
+      {open && createPortal(
+        <div ref={menu} role="menu" aria-label={label} style={pos} className="anim-in fixed z-40 min-w-56 overflow-y-auto whitespace-nowrap rounded-xl border border-line-strong bg-s2/95 p-1 shadow-2xl shadow-black/50 backdrop-blur">
           {items.map((it, i) =>
             it === 'separator' ? (
               <div key={i} className="my-1 h-px bg-line" />
@@ -130,7 +131,8 @@ export function Menu({ trigger, items, label }: { trigger: ReactNode; items: Men
               </button>
             ),
           )}
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   )

@@ -6,7 +6,7 @@ tags: [projeto/vertigos]
 
 > Atualizado ao fim de **toda** sessão de trabalho. É o que o próximo agente lê para continuar.
 
-- **Versão atual:** 0.7.0, publicada em 2026-12-19 (tag v0.7.0, main; release Latest com instalador, `.sig` e `latest.json`)
+- **Versão atual:** 0.7.1, publicada em 2026-12-19 (tag v0.7.1, main; release Latest com instalador, `.sig` e `latest.json`)
 - **Planner ativo:** nenhum. Próximo: planner DRAFT da 0.8.0 (release-planner).
 - **Fase:** 0.7.0 publicada.
 
@@ -17,11 +17,11 @@ tags: [projeto/vertigos]
 - Publicado: commit b89d4b2 na main, tag v0.7.0, release https://github.com/alucod3/vertigos/releases/tag/v0.7.0. O `latest.json` do release responde com a 0.7.0.
 
 ## Em andamento
-- Nada.
+- Nada. 0.7.1 publicada com [[BUG-004-menu-do-widget-nao-abre]] corrigido (smoke 21/21, npm test 42 + 20).
 
 ## Próximo passo
 1. Gerar o planner DRAFT da 0.8.0 (release-planner) com o que ficou pendente: Handy, P-01a, BUG-001, BUG-002 e os riscos do QA.
-2. Primeira atualização automática real (0.7.0 → 0.7.1) confirma o fluxo de ponta a ponta.
+2. Confirmar a atualização automática real: quem está na 0.7.0 deve ver "Versão 0.7.1 pronta" (o dono está na 0.6.0 e instala à mão).
 
 ## Bloqueios / aguardando o dono
 - A loja foi publicada sem aprovação explícita do visual. Descrever o caso do travamento de vídeo (P-01a).
