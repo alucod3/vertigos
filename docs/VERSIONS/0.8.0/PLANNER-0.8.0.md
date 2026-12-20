@@ -1,6 +1,6 @@
 ---
 version: 0.8.0
-status: APPROVED   # DRAFT | IN_REVIEW | APPROVED | COMPLETED | REJECTED
+status: COMPLETED   # DRAFT | IN_REVIEW | APPROVED | COMPLETED | REJECTED
 prepared_by: orchestrator
 reviewed_by: orchestrator
 approved_by: alucod3
@@ -176,3 +176,4 @@ Todos os itens P-01 a P-07 e o BUG-005 implementados na branch `v0.8-gravacao-ab
 - App real com OBS falso local (sem o OBS real do dono): gravação (checklist, mudo, pausar, marcações com arquivo, câmera escondida ao gravar, teleprompter com "Gravar junto", janela própria), modelos de aba, abas livres e BUG-005.
 - Não testado com OBS de verdade nem com a câmera virtual real (a câmera caiu nas fotos da cena porque a pergunta de permissão do Windows não foi respondida no teste automático).
 - QA independente: REPROVAR (A1–A3, M1); corrigidos e retestados. Pendentes para o dono: M2, M5, M6, B3–B7.
+- 2026-12-20: o dono pediu o release com os achados M2, M5, M6 e B3–B7 do QA pendentes; ficam como riscos conhecidos e entram no planner da 0.8.1/0.9.0.

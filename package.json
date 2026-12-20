@@ -1,6 +1,6 @@
 {
   "name": "vertigos",
-  "version": "0.7.1",
+  "version": "0.8.0",
   "description": "VertigOS: personal desktop environment for vertical monitors",
   "private": true,
   "type": "module",

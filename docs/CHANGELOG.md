@@ -5,7 +5,7 @@ tags: [projeto/vertigos]
 
 Formato baseado em Keep a Changelog. Mais recente no topo. Versões anteriores à 0.6.0 estão resumidas; o detalhe está nas notas de release no GitHub.
 
-## [Não publicado] — 0.8.0
+## [0.8.0] — 2026-12-20
 ### Adicionado
 - **Abas livres**: arrastar para reordenar, Alt+Shift+←/→, F2 ou duplo clique renomeia, menu do botão direito (renomear, duplicar, mover, remover). Qualquer aba pode ser removida, inclusive as de fábrica, com Desfazer; só a última fica.
 - **Botão de segurar** para confirmar o que apaga (aba, layout): segurar 0,8 s, também com Enter/Espaço. Substitui o "clique de novo para confirmar".
@@ -22,6 +22,11 @@ Formato baseado em Keep a Changelog. Mais recente no topo. Versões anteriores �
 ### Corrigido
 - Widget novo numa aba vazia entrava mais largo e só se ajustava ao trocar de aba ([[BUG-005-widget-novo-entra-largo]]).
 - Achados do QA ([[QA-REPORT-0.8.0]]): a janela própria do teleprompter e o editor não desfazem mais o texto nem as marcações um do outro; sair da aba no meio da leitura salva as marcações e para a gravação; "Usar o modelo" mantém os widgets da aba e tem Desfazer; a câmera desliga a câmera virtual que ligou; Música aparece na aba Mídia da instalação nova.
+
+### Problemas conhecidos
+- WhatsApp e Telegram só ficam mudos enquanto o widget Controle do OBS está na tela; gravando pela janela própria do teleprompter eles não são silenciados.
+- A conferência antes de gravar não olha a cena nem se o microfone tem sinal; "Gravar junto" do teleprompter não faz a conferência.
+- Testado com um OBS de teste, não com OBS e câmera virtual reais.
 
 ## [0.7.1] — 2026-12-19
 ### Corrigido

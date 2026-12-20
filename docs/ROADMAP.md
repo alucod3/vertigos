@@ -14,7 +14,7 @@ tags: [projeto/vertigos]
 | 0.6.0 | Grade de widgets nova, Kick, visual | RELEASED | [[PLANNER-0.6.0]] |
 | 0.7.0 | Mídia leve, loja estilo app store, atualização automática, 8 widgets novos | RELEASED | [[PLANNER-0.7.0]] |
 | 0.7.1 | Correção: menu dos widgets (BUG-004) e lixeira no modo ajustes | RELEASED | [[BUG-004-menu-do-widget-nao-abre]] |
-| 0.8.0 | Abas livres, gravação útil (teleprompter, áudio, marcações, câmera para enquadrar), modelos de aba, opções por widget, credenciais no Cofre do Windows | EM ANDAMENTO (implementado, aguarda QA e release) | [[PLANNER-0.8.0]] |
+| 0.8.0 | Abas livres, gravação útil (teleprompter, áudio, marcações, câmera para enquadrar), modelos de aba, opções por widget, credenciais no Cofre do Windows | PUBLICADA 2026-12-20 | [[PLANNER-0.8.0]] |
 
 Status: `BACKLOG` · `PLANNED` · `APPROVED` · `IN_PROGRESS` · `RELEASED` · `CANCELLED`.
 
